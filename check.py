@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep faults; do $PY check.py $p & done; wait      # five independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle faults bus; do $PY check.py $p & done; wait      # eight independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -50,7 +50,8 @@ def tilt():
             w.x = np.array([.5, .5]); w.hand = lambda t: np.array([.5, .5])
 
 
-    w.beep = again; ok, G, found = B.tilt_test(w, PAD, DELAY, np.zeros(2)); must("tilt test passes on a good arm", ok); must("lean found", np.abs(found - lean).max() < .5, f"{found.round(2)}, true {lean}")
+    goals = []; send = w.send; w.send = lambda g: (goals.append(np.array(g)), send(g)); w.p["sag"] = np.array([2.0, 0.0])
+    w.beep = again; ok, G, found = B.tilt_test(w, PAD, DELAY, np.zeros(2)); must("tilt test passes on a good arm", ok); must("no goal jumps between its halves", np.abs(np.diff(goals, axis=0)).max() <= B.JUMP + .01, f"biggest {np.abs(np.diff(goals, axis=0)).max():.1f} deg in one tick"); must("lean found", np.abs(found - lean).max() < .5, f"{found.round(2)}, true {lean}")
     w = B.Pretend("orange", None, flip=True, lean=lean); w.beep = again; put = put_down(w); w.beep = again
     try:
         ok = B.tilt_test(w, PAD, DELAY, np.zeros(2), quiet)[0]
@@ -60,11 +61,21 @@ def tilt():
 
 
 def keep():
-    kept, rms = [], []
-    for seed in range(8):
-        w = B.Pretend("orange", None, seed=seed); put_down(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet); kept.append(k); rms.append(e)
-    must("ball kept 20 s on 8 different arms", all(kept), f"{sum(kept)} of 8, {np.median(rms):.2f} cm from the middle")
+    eight(range(4))
+
+
+def keep2():
+    eight(range(4, 8))
+
+
+def circle():
     w = B.Pretend("orange", None, seed=3); put_down(w); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 25, circle=3.0, say=quiet); must("circle of 3 cm", k, f"{e:.2f} cm off the circle")
+
+def eight(seeds):
+    kept, rms = [], []
+    for seed in seeds:
+        w = B.Pretend("orange", None, seed=seed); put_down(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet); kept.append(k); rms.append(e)
+    must("ball kept 20 s on four different arms", all(kept), f"{sum(kept)} of 4, {np.median(rms):.2f} cm from the middle")
 
 
 def faults():
@@ -77,6 +88,83 @@ def faults():
     must("a blocked wrist stops the run", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "faults"):
+def bus():
+    """rig.Arm and balance.Real, the code for the real arm, on made-up motors (first written by the reviewer of 26 Dec 2026). No port, no camera."""
+    import os, pathlib, time, types                                                        # noqa: E401
+    names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]; os.environ["FOLLOWER_PORT"] = "/dev/none"
+
+    class Motors:
+        def __init__(s):
+            s.goal, s.sag, s.block, s.wrong, s.reads, s.temp, s.sent, s.calls = {}, {}, {}, None, 0, 40, [], []
+
+        def sync_read(s, what, motors=None, *, normalize=True, num_retry=0):
+            m = motors or names
+            if what != "Present_Position":
+                return {j: {"Torque_Enable": 1, "Goal_Position": s.goal[j], "Present_Temperature": s.temp, "P_Coefficient": 16}[what] for j in m}
+            s.reads += 1; r = {j: int(max(s.goal[j] + s.sag.get(j, 0), s.block.get(j, -9999))) for j in m}
+            if s.wrong and s.reads == s.wrong[0]:
+                r[s.wrong[1]] = s.wrong[2]
+            return r
+
+        def sync_write(s, what, v, *, normalize=True, num_retry=0):
+            s.goal.update(v); s.sent.append(dict(v))
+
+        enable_torque = lambda s, *a, **k: s.calls.append("on")
+        disable_torque = lambda s, *a, **k: s.calls.append("OFF")
+        disconnect = lambda s, disable_torque=True: s.calls.append("OFF" if disable_torque else "closed")
+    M = Motors(); core, park = types.ModuleType("so101_core"), types.ModuleType("so101_core.park"); core.park = park
+    park.connect = lambda port: M; park.read_pose = lambda b: {j: int(v) for j, v in b.sync_read("Present_Position", normalize=False, num_retry=3).items()}
+    sys.modules["so101_core"], sys.modules["so101_core.park"] = core, park
+    import kin, rig                                                                        # noqa: E401
+
+    class NoCamera:
+        there = True
+        def __init__(s, *a, **k): s.out = (1, time.perf_counter(), None) if NoCamera.there else None; s.img = None
+        def start(s): pass
+        def stop(s): pass
+    see.Eye = NoCamera; home = kin.to_raw([*kin.solve(*rig.POSE, 0.0), rig.ROLL_LEVEL], kin.ARM); met = 1700
+    pitch = lambda: float(kin.fk(kin.to_deg(M.sync_read("Present_Position"))[:5])[0][2])
+
+    def paddle_held(**k):
+        M.__init__(); M.goal = {**home, "gripper": met - 45}; M.block = {"gripper": met}; [setattr(M, a, b) for a, b in k.items()]
+    biggest = lambda: max((abs(b[j] - a[j]) for a, b in zip(M.sent, M.sent[1:]) for j in a if j in b), default=0) / kin.K
+
+    paddle_held(); a = rig.Arm(); a.start(); M.wrong = (M.reads + 1, "elbow_flex", 900); a.move({"wrist_flex": 0.0}); must("one wrong reading neither stops nor throws the arm", biggest() < 3, f"biggest step {biggest():.1f} deg")
+    paddle_held(); a = rig.Arm(); a.start(); M.block["wrist_flex"] = home["wrist_flex"]
+    try:
+        a.move({"wrist_flex": -25.0}); ok = False
+    except RuntimeError:
+        ok = M.goal["gripper"] == met - 45
+    must("a blocked move stops and keeps the squeeze", ok)
+    deg = lambda **k: {j: int(v * kin.K) for j, v in k.items()}; heavy = deg(elbow_flex=6, shoulder_lift=2, wrist_flex=3)
+    paddle_held(sag=heavy); w = B.Real("orange", pathlib.Path("/tmp")); hold = B.level((0, 0)); log = B.Loop(w).run(lambda k, t, tilt, pic: hold(tilt), 1.0)
+    must("11 deg of sag: level, no false stop", abs(w.tilt()[0]) < .6 and np.abs(log[:, 3:5]).max() < 2, f"tilt {w.tilt().round(2)}, biggest goal {np.abs(log[:, 3:5]).max():.2f}"); w.close(); must("still level after the run, motors on", abs(pitch()) < .6 and "OFF" not in M.calls, f"{pitch():+.2f} deg")
+    M.sent.clear(); w = B.Real("orange", pathlib.Path("/tmp")); must("the next command does not dip the paddle", biggest() < 1 and abs(pitch()) < .6, f"biggest step {biggest():.2f} deg")
+    M.wrong = (M.reads + 1, "shoulder_lift", home["shoulder_lift"] + 200); w.tilt(); M.wrong = (M.reads + 1, "wrist_roll", home["wrist_roll"] + 300); must("one wrong reading in the loop is ignored", abs(w.tilt()[1]) < 1)
+    M.sag = {**heavy, "elbow_flex": heavy["elbow_flex"] + int(8 * kin.K)}
+    try:
+        B.Loop(w).run(lambda k, t, tilt, pic: np.zeros(2), 1.0); ok = False
+    except B.Stop as e:
+        ok = "pushed" in str(e)
+    must("a real push stops it", ok)
+    paddle_held(); w = B.Real("orange", pathlib.Path("/tmp")); M.temp = 61
+    try:
+        B.Loop(w).run(lambda k, t, tilt, pic: np.zeros(2), 1.0); ok = False
+    except B.Stop as e:
+        ok = "hot" in str(e) and "OFF" not in M.calls
+    must("heat stops it, motors stay on", ok)
+    try:
+        B.Real("orange", pathlib.Path("/tmp")); ok = False
+    except RuntimeError as e:
+        ok = "warm" in str(e)
+    must("no start with warm motors", ok); paddle_held(); NoCamera.there = False; M.sent.clear()
+    try:
+        B.Real("orange", pathlib.Path("/tmp")); ok = False
+    except B.Stop:
+        ok = not M.sent
+    must("no camera: the arm is not moved", ok)
+
+
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))

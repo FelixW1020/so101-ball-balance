@@ -37,6 +37,25 @@ never measured, nor any joint with a paddle's weight, so every pretend arm draws
 - On the pretend arm: delay found as 0.117 s (true 0.118), friction within 0.02 deg, 8 of 8 balls kept for 20 s. An arm that tilts the
   wrong way, a dropped ball and a blocked wrist are all noticed.
 
+**Review of the arm code by a separate agent, before the arm moves.** It read everything and tried the arm's code on made-up motors. Eight faults, all
+in parts my own check could not reach; all fixed, and its made-up motors are now `check.py bus`:
+- One wrong position reading, copied into the goals by a "blocked" stop, would have thrown the elbow (165 deg in its test). The drawing project
+  had solved this already and I had copied the older code. Now a reading that does not fit is believed only as the middle of three.
+- The paddle's weight probably makes the arm hang by 5 to 14 deg (its estimate). From about 9 deg on, my "wrist does not follow" stop would have ended every run.
+  Now the wrist is raised until the fingers read level, before anything starts. With 11 deg of sag on the made-up motors: level within 0.1 deg.
+- A "blocked" stop loosened the jaws. They keep their squeeze now.
+- Nothing watches the heat between commands. No start above 55 C now, temperatures are printed after every command, and the arm must be parked between sessions.
+- `park` and `present` would have worked the jaws on a held paddle: both now want `--jaws-are-empty`.
+- "The arm was pushed" on a single reading (now 0.2 s in a row); a goal jump between the halves of the tilt test (now one loop);
+  a wrong message when the start fails.
+
+**The tilt test was wrong too,** found while testing those fixes. With a paddle leaning 1 deg or more the ball rolled away before the test tilt had done
+anything: it refused a good arm ("1 deg acts like 2.66"). Now the ball is put down three times. The first time the paddle only holds still and the lean is
+worked out from how the ball rolls off. Leans of 0 to 2.5 deg are found to about 0.2 deg.
+
+**Read from the real arm, nothing moved (26 Dec, about 17:00):** stiffness 32 on base, shoulder, elbow and wrist flex, 16 on wrist roll and jaws; 31 to 35 C, jaws 45 C.
+In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the middle).
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

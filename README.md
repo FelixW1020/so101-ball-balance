@@ -12,17 +12,18 @@ You need a paddle, an **orange** ball (a white one looks like the glare on this 
 2. `source ~/so101/config.sh`, then in this folder:
 
 ```
-$PY rig.py present --i-may-move-the-arm         # goes to the balancing pose and opens the jaws
+$PY rig.py present --i-may-move-the-arm --jaws-are-empty     # goes to the balancing pose and opens the jaws
 $PY rig.py grip --i-may-move-the-arm            # with the handle held in place: closes on it. Then tape it
 $PY see.py look                                 # one picture: is the ball found?
 $PY balance.py measure --i-may-move-the-arm     # no ball, 20 s of small wiggles: camera delay, friction
 $PY balance.py calibrate --i-may-move-the-arm   # roll the ball over the paddle and round its rim, 20 s
-$PY balance.py tilt --i-may-move-the-arm        # ball in the middle, twice: does it roll the way it should?
+$PY balance.py tilt --i-may-move-the-arm        # ball in the middle at each beep, three times: how level? does it roll the way it should?
 $PY balance.py go --i-may-move-the-arm --seconds 10
 $PY rig.py release --i-may-move-the-arm         # hold the paddle first!
-$PY rig.py park --i-may-move-the-arm
+$PY rig.py park --i-may-move-the-arm --jaws-are-empty
 ```
 
+Park the arm between sessions: holding the paddle heats the motors, and nothing watches them after a command has ended.
 Calibrate again whenever the paddle has moved in the jaws. Ctrl-C at any time: the paddle goes level and the arm holds.
 
 **Pass mark, set before the first try:** 60 s without a drop in 3 of 5 tries.

@@ -3,7 +3,7 @@
     source ~/so101/config.sh          # every command also takes --pretend (no arm, no camera) and --ball orange|white|yellow
     $PY balance.py measure   --i-may-move-the-arm     # no ball: small wiggles -> delay of the camera, friction of the wrist (20 s)
     $PY balance.py calibrate --i-may-move-the-arm     # you roll the ball over the paddle and round its rim, 20 s; the arm only holds
-    $PY balance.py tilt      --i-may-move-the-arm     # ball in the middle, twice: 2 deg each way -> does it roll the way it should? how level?
+    $PY balance.py tilt      --i-may-move-the-arm     # ball in the middle, three times -> how level is it? does the ball roll the way it should?
     $PY balance.py go        --i-may-move-the-arm [--seconds 60] [--circle 3]     # the real thing
 
 Every run leaves runs/<time>_<command>/ with the log, both cameras' films and the result. Ctrl-C at any time: level, holding.
@@ -50,13 +50,21 @@ class Real:
         import rig
         self.kin, self.rig, self.folder = kin, rig, folder
         self.eye = see.Eye(see.WRIST, colour, folder / "wrist.mp4", look); self.scene = see.Eye(see.SCENE, film=folder / "scene.mp4", look=False)
-        self.eye.start(); self.scene.start(); self.arm = rig.Arm(); self.arm.start(); self.arm.level()
-        self.home = dict(self.arm.goal); self.at0 = kin.to_deg(self.arm.raw()); self.bad = 0; self.last = np.zeros(2); self.sent = np.zeros(2); self.checked = 0.0
-        t = time.perf_counter()
-        while self.eye.out is None:
-            if time.perf_counter() - t > 5:
-                raise Stop("the wrist camera gives no picture")
-            time.sleep(.05)
+        self.eye.start(); self.scene.start(); self.arm = None
+        try:
+            t = time.perf_counter()
+            while self.eye.out is None:                      # before the arm moves
+                if time.perf_counter() - t > 5:
+                    raise Stop("the wrist camera gives no picture")
+                time.sleep(.05)
+            self.arm = rig.Arm(); self.arm.start(); self.arm.level()
+            self.home = dict(self.arm.goal); d = kin.to_deg(rig.middle([self.arm.raw() for _ in range(3)])); self.at0 = d
+            self.last = np.array([kin.fk(d[:5])[0][2], d[4] - rig.ROLL_LEVEL]); self.bad = self.odd = self.pushed = 0; self.give = 5.0; self.checked = 0.0
+            print("stiffness (P gain):", {j: int(v) for j, v in self.arm.bus.sync_read("P_Coefficient", normalize=False, num_retry=3).items()}, " temperatures:", self.arm.temps())
+        except BaseException:
+            if self.arm:
+                self.arm.close()                             # the motors go on holding
+            self.eye.stop(); self.scene.stop(); raise
 
     now = staticmethod(time.perf_counter)
 
@@ -73,10 +81,13 @@ class Real:
             if self.bad > 10:
                 raise Stop("the motors do not answer") from None
             return self.last
-        moved = np.abs(d[:3] - self.at0[:3])
-        if moved.max() > 5:
+        moved = np.abs(d[:3] - self.at0[:3]); self.pushed = self.pushed + 1 if moved.max() > self.give else 0
+        if self.pushed > 20:                                 # for 0.2 s, not one wrong reading
             raise Stop(f"the arm was pushed: {dict(zip(self.kin.ARM, moved.round(1)))} deg")
-        self.last = np.array([self.kin.fk(d[:5])[0][2], d[4] - self.rig.ROLL_LEVEL]); return self.last
+        now = np.array([self.kin.fk(d[:5])[0][2], d[4] - self.rig.ROLL_LEVEL])
+        if np.abs(now - self.last).max() > 6 and self.odd < 2:       # 6 deg in one tick: a wrong reading, unless it stays
+            self.odd += 1; return self.last
+        self.odd = 0; self.last = now; return now
 
     def send(self, goal):
         k = self.kin.K; g = {"wrist_flex": round(self.home["wrist_flex"] + goal[0] * k), "wrist_roll": round(self.home["wrist_roll"] + goal[1] * k)}
@@ -87,14 +98,14 @@ class Real:
         if self.now() - self.checked > 2:
             self.checked = self.now(); hot = self.arm.hot()
             if hot:
-                raise Stop(f"motors too hot: {hot}")
+                raise Stop(f"motors too hot: {hot} C. They stay on, or the paddle would fall: HOLD THE PADDLE, then `rig.py release` and `rig.py park` at once")
 
     def picture(self):
         return self.eye.out
 
     def close(self):
         try:
-            self.arm.goal = dict(self.arm.goal); self.arm.move(None, "level", least=.6, raw={j: self.home[j] for j in ("wrist_flex", "wrist_roll")})
+            self.arm.move(None, "level", least=.6, raw={j: self.home[j] for j in ("wrist_flex", "wrist_roll")}); print("temperatures:", self.arm.temps())
         except Exception as e:  # noqa: BLE001
             print("could not level the paddle:", e)
         finally:
@@ -245,7 +256,7 @@ def wait_for_ball(world, pad, hold, L, say, limit=60):
         if pic:
             x, off = pad.place(pic[2]) if pic[2] else (np.array([99, 99]), 99); ok = np.linalg.norm(x) < 3 and off < 8
             since[0] = (since[0] if since[0] is not None else t) if ok else None
-            if since[0] is not None and t - since[0] > .7:
+            if since[0] is not None and t - since[0] > .7 and t > 1.5:      # 1.5 s: time to learn how far the wrist hangs
                 return None
         return hold(tilt)
     say("waiting for the ball in the middle of the paddle"); t = world.now(); L.run(decide, limit)
@@ -254,9 +265,11 @@ def wait_for_ball(world, pad, hold, L, say, limit=60):
 
 
 def tilt_test(world, pad, delay, lean, say=print):
-    A, B, rows = [], [], []
-    for ax in (0, 1):
-        L = Loop(world); b = Balancer(sim.load(), lean=lean); wait_for_ball(world, pad, lambda t: b.tick(t[None])[0], L, say); world.beep(); n0 = len(L.log); seen = []
+    """Three times the ball is put in the middle. First the paddle only holds still: how the ball rolls off says how it leans, and that is
+    taken out. Then 2 deg forward and back, and 2 deg to the side and back. -> as expected?, what 1 deg does (2, 2), lean (2,)"""
+    parts = []; L = Loop(world); b = Balancer(sim.load(), lean=lean); lean = np.array(lean, float)      # one loop for all: a new one would forget the goals in force
+    for ax in (None, 0, 1):
+        wait_for_ball(world, pad, lambda t: b.tick(t[None])[0], L, say); world.beep(); n0 = len(L.log); seen = []
 
         def decide(k, t, tilt, pic):
             if pic and pic[2]:
@@ -265,19 +278,24 @@ def tilt_test(world, pad, delay, lean, say=print):
                     seen.append((pic[1] - t00 - delay, *x))
                     if np.linalg.norm(x) > 5.5:
                         return None
-            want = np.zeros(2); want[ax] = 2 * (.8 < t <= 1.3) - 2 * (1.3 < t <= 2.0); b.want = (want - np.asarray(lean, float))[None]; b.past[:] = tilt; return b.push(tilt[None])[0]
-        t00 = world.now(); L.run(decide, 2.4); world.beep("Pop"); log = np.array(L.log[n0:]); s = np.array(seen)
-        s = s[(s[:, 0] > .1)]
-        if len(s) < 25:
+            want = np.zeros(2)
+            if ax is not None:
+                want[ax] = 2 * (.3 < t <= .7) - 2 * (.7 < t <= 1.4)
+            b.want = (want - lean)[None]; b.past[:] = tilt; return b.push(tilt[None])[0]
+        t00 = world.now(); L.run(decide, 1.5 if ax is None else 1.9); world.beep("Pop"); log = np.array(L.log[n0:]); s = np.array(seen).reshape(-1, 3); s = s[s[:, 0] > .05]
+        if len(s) < 15:
             raise Stop(f"the ball was seen in only {len(s)} pictures")
-        t, q = log[:, 0], log[:, 1:3]; two = np.cumsum(np.cumsum(q, 0) * np.gradient(t)[:, None], 0) * np.gradient(t)[:, None] * ROLL
-        F = np.stack([np.interp(s[:, 0], t, two[:, 0]), np.interp(s[:, 0], t, two[:, 1])], 1); one = np.ones(len(s)); z = np.zeros((len(s), 2)); own = np.stack([one, s[:, 0]], 1)
-        A.append(np.hstack([F, (ROLL * s[:, :1] ** 2 / 2), own, z][:4] if ax == 0 else [F, ROLL * s[:, :1] ** 2 / 2, z, own])); B.append(s[:, 1:])
-    C, *_ = np.linalg.lstsq(np.vstack(A), np.vstack(B), rcond=None); G = C[:2].T; found = C[2]
-    miss = np.abs(np.vstack(A) @ C - np.vstack(B)).mean()
+        t, q = log[:, 0], log[:, 1:3]; dt = np.gradient(t)[:, None]; two = np.cumsum(np.cumsum(q * dt, 0) * dt, 0) * ROLL        # where these tilts would have rolled it
+        F = np.stack([np.interp(s[:, 0], t, two[:, 0]), np.interp(s[:, 0], t, two[:, 1])], 1); sq = ROLL * s[:, :1] ** 2 / 2; own = np.stack([np.ones(len(s)), s[:, 0]], 1)
+        parts.append((F, sq, own, s[:, 1:]))
+        if ax is None:
+            lean = np.clip(np.linalg.lstsq(np.hstack([sq, own]), s[:, 1:] - F, rcond=None)[0][0], -4.5, 4.5); b.b[:] = lean
+            say(f"first guess: it leans {lean[0]:+.1f} deg forward, {lean[1]:+.1f} deg to the left; taken out")
+    A = [np.hstack([F, sq] + [own if i == j else np.zeros_like(own) for j in range(3)]) for i, (F, sq, own, _) in enumerate(parts)]; A, Y = np.vstack(A), np.vstack([p[3] for p in parts])
+    C, *_ = np.linalg.lstsq(A, Y, rcond=None); G = C[:2].T; found = C[2]; miss = np.abs(A @ C - Y).mean()
     say(f"1 deg of far-edge tilt acts like {G[0, 0]:+.2f} forward, {G[1, 0]:+.2f} left; 1 deg of side tilt like {G[0, 1]:+.2f} forward, {G[1, 1]:+.2f} left. Expected about +1, 0, 0, +1. Paths fit to {miss:.2f} cm")
     say(f"the paddle leans {found[0]:+.1f} deg forward, {found[1]:+.1f} deg to the left when the arm thinks it is level")
-    good = min(G[0, 0], G[1, 1]) > .35 and max(abs(G[0, 1]), abs(G[1, 0])) < .6 and np.abs(found).max() < 4.5
+    good = .35 < min(G[0, 0], G[1, 1]) and max(G[0, 0], G[1, 1]) < 1.8 and max(abs(G[0, 1]), abs(G[1, 0])) < .6 and np.abs(found).max() < 4.5
     return bool(good), G, found
 
 
@@ -329,6 +347,7 @@ def main():
         if cmd == "measure":
             r = measure(world); facts(**r, tilt_ok=False)
         elif cmd == "calibrate":
+            world.give = 10.0                                # a finger on the paddle pushes the arm a little
             print("Roll the ball all over the paddle and twice round the rim, pushing from the FAR side so the camera sees it. Go!"); world.beep(); obs = roll_by_hand(world); world.beep("Glass"); np.save(folder / "seen.npy", obs)
             pad, f = see.calibrate(obs, colour); print(f); pad.save(facts={k: float(v) for k, v in f.items()}); facts(tilt_ok=False)
         elif cmd == "tilt":
@@ -337,8 +356,8 @@ def main():
             stayed, kept, rms, log, path, learned = go(world, pad, d["cam_delay"], lean, opt("--seconds", 60.0), opt("--circle", 0.0)); np.savez(folder / "log.npz", log=log, path=path)
             (folder / "result.json").write_text(json.dumps(dict(stayed_s=round(stayed, 2), kept=bool(kept), rms_cm=round(rms, 3), asked_s=opt("--seconds", 60.0), circle=opt("--circle", 0.0), lean=learned.round(3).tolist(), gains=vars(sim.load()), cam_delay=d["cam_delay"]), indent=1))
         print("written to", folder)
-    except (Stop, KeyboardInterrupt, ValueError, RuntimeError) as e:
-        print(f"\nstopped: {e or 'by hand'}. The arm goes level and holds."); sys.exit(1)
+    except (Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
+        print(f"\nstopped: {e or 'by hand'}. " + ("The paddle goes level and the arm holds." if world else "The arm holds where it is.")); sys.exit(1)
     finally:
         if world:
             world.close()
