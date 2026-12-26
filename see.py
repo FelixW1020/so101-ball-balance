@@ -1,0 +1,213 @@
+"""Finds the ball in the wrist camera's picture and says where on the paddle it is, in cm.
+
+The camera and the paddle are both fixed to the same hand, so the paddle always looks the same in the picture and the arm's
+own motion does not matter. The ball is 40 mm across: how big it looks says how far away it is. Rolling it once round the rim
+is therefore enough to work out where the paddle lies in the picture: no ruler, no printed marks.
+
+    $PY see.py look [--ball white]        # one picture with what was found drawn in -> runs/look.jpg
+    $PY see.py test                       # drawn pictures with a known answer
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+FILE = HERE / "paddle.json"
+WRIST, SCENE = "USB2.0_CAM1", "Astra Pro HD Camera"
+W, H = 640, 360                       # the picture is worked on at half of 1280x720, the camera's whole view
+BALL = 2.0                            # cm, the ball's radius
+F0 = 450.0                            # px: a first guess at the lens (about 70 degrees across); calibrate() corrects it
+# On this wooden table the wood reaches saturation 126 at most (26 Dec 2026), and glare makes 13 % of the picture 'white'.
+#            lowest hue, saturation, brightness ; highest     (OpenCV: hue 0-179)
+COLOURS = {"orange": ((4, 150, 80), (24, 255, 255)), "white": ((0, 0, 165), (179, 70, 255)), "yellow": ((22, 110, 110), (38, 255, 255))}
+
+
+def index_of(name: str) -> int:
+    """OpenCV numbers the cameras in the order of their unique ids; macOS renumbers when one is plugged in."""
+    d = json.loads(subprocess.run(["system_profiler", "SPCameraDataType", "-json"], capture_output=True, text=True).stdout)
+    ids = sorted((c["spcamera_unique-id"], c["_name"]) for c in d["SPCameraDataType"])
+    for i, (_, n) in enumerate(ids):
+        if n == name:
+            return i
+    sys.exit(f"camera {name} is not connected (found: {[n for _, n in ids]})")
+
+
+def find(img, colour="orange", near=None):
+    """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known."""
+    lo, hi = COLOURS[colour] if isinstance(colour, str) else colour
+    m = cv2.inRange(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), np.array(lo), np.array(hi))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    best = None
+    for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+        if len(c) < 30:
+            continue
+        hull = cv2.convexHull(c); area = cv2.contourArea(hull)          # the hull closes over highlights and print on the ball
+        (u, v), r = cv2.minEnclosingCircle(hull)
+        if not 9 < r < 130 or u - r < 1 or u + r > W - 2 or v - r < 1 or v + r > H - 2:
+            continue
+        fill = area / (np.pi * r * r)
+        if fill < .80 or cv2.contourArea(c) < .55 * area:               # not round: a hand, the table's edge
+            continue
+        M = cv2.moments(hull); u, v, r = M["m10"] / M["m00"], M["m01"] / M["m00"], np.sqrt(area / np.pi)
+        score = r * fill if near is None else -np.hypot(u - near[0], v - near[1]) - 2 * abs(r - near[2])
+        if best is None or score > best[0]:
+            best = (score, (u, v, r))
+    return best and best[1]
+
+
+class Paddle:
+    """Pixels <-> cm on the paddle. All in the camera's frame (right, down, away), cm: `o` the ball's middle when it lies in the middle
+    of the paddle, `fwd` and `left` the paddle's own directions."""
+
+    def __init__(self, f, o, fwd, left, half=(7.5, 7.5), colour="orange"):
+        self.f, self.o, self.fwd, self.left = float(f), *(np.asarray(a, float) for a in (o, fwd, left))
+        self.half, self.colour = tuple(map(float, half)), colour
+
+    def save(self, **more):
+        FILE.write_text(json.dumps(dict(f=self.f, o=self.o.tolist(), fwd=self.fwd.tolist(), left=self.left.tolist(), half=self.half, colour=self.colour,
+                                        made=time.strftime("%Y-%m-%d %H:%M:%S"), **more), indent=1) + "\n")
+
+    @classmethod
+    def load(cls):
+        if not FILE.exists():
+            sys.exit("no paddle.json yet: run `balance.py calibrate` with the paddle in the jaws")
+        d = json.loads(FILE.read_text()); return cls(*(d[k] for k in ("f", "o", "fwd", "left", "half", "colour")))
+
+    def pixel(self, xy):
+        """cm on the paddle (..., 2) -> u, v, radius (..., 3)"""
+        P = self.o + np.asarray(xy, float) @ np.stack([self.fwd, self.left]); Z = P[..., 2]
+        return np.stack([W / 2 + self.f * P[..., 0] / Z, H / 2 + self.f * P[..., 1] / Z, self.f * BALL / np.sqrt(np.maximum(Z ** 2 - BALL ** 2, 1e-6))], -1)
+
+    def place(self, uvr):
+        """u, v, radius -> cm on the paddle, and how badly the three disagree (px). Position and size are used together."""
+        uvr = np.asarray(uvr, float); ray = np.array([uvr[0] - W / 2, uvr[1] - H / 2, self.f]); n = np.cross(self.fwd, self.left)
+        d = ray @ n; P = ray * (self.o @ n) / d if abs(d) > 1e-6 else self.o; far = self.f * BALL / uvr[2]
+        if not 0 < P[2] < 3 * far:
+            P = ray / self.f * far
+        x = np.array([(P - self.o) @ self.fwd, (P - self.o) @ self.left]); w = np.array([1, 1, .7])
+        for _ in range(4):
+            r = (uvr - self.pixel(x)) * w; J = np.stack([(self.pixel(x + e) - self.pixel(x - e)) / .02 for e in (np.array([.01, 0]), np.array([0, .01]))], 1) * w[:, None]
+            x = x + np.linalg.lstsq(J, r, rcond=None)[0]
+        return x, float(np.abs((uvr - self.pixel(x)) * w).max())
+
+
+def calibrate(obs, colour="orange", round_=1.0) -> tuple[Paddle, dict]:
+    """obs (N, 3): u, v, radius of a ball rolled over the paddle and all round its rim. round_: the rim's length (away from the arm)
+    over its width; it fixes the lens, which the ball's size alone cannot."""
+    obs = np.asarray(obs, float)
+    if len(obs) < 100:
+        raise ValueError(f"only {len(obs)} pictures with a ball; at least 100 are needed")
+
+    def lie(f):
+        Z = np.sqrt((f * BALL / obs[:, 2]) ** 2 + BALL ** 2); P = np.stack([(obs[:, 0] - W / 2) * Z / f, (obs[:, 1] - H / 2) * Z / f, Z], 1); ok = np.ones(len(P), bool)
+        for _ in range(6):
+            o = P[ok].mean(0); n = np.linalg.svd(P[ok] - o, full_matrices=False)[2][2]; d = (P - o) @ n; ok = np.abs(d) < max(.25, 2.5 * np.median(np.abs(d)) * 1.48)
+        if n[1] > 0:
+            n = -n                                                       # up, out of the paddle: against the picture's down
+        fwd = np.array([0, 0, 1.0]) - n[2] * n; fwd /= np.linalg.norm(fwd); left = np.cross(n, fwd)
+        pad = Paddle(f, o, fwd, left, colour=colour); xy = np.array([pad.place(x)[0] for x in obs[ok][::max(1, ok.sum() // 400)]])
+        lo, hi = np.quantile(xy, .01, 0), np.quantile(xy, .99, 0)
+        return pad, (lo + hi) / 2, (hi - lo) / 2, float(np.std(d[ok])), float(ok.mean())
+    a, b = F0 * .5, F0 * 2.2                                             # a longer lens makes the paddle look longer
+    for _ in range(18):
+        f = (a * b) ** .5; half = lie(f)[2]
+        a, b = (f, b) if half[0] / half[1] < round_ else (a, f)
+    pad, mid, half, rough, used = lie(f); pad.o = pad.o + mid @ np.stack([pad.fwd, pad.left]); pad.half = tuple(half)
+    n = np.cross(pad.fwd, pad.left)
+    facts = dict(lens_px=round(f), half_length_cm=round(half[0], 1), half_width_cm=round(half[1], 1), off_flat_cm=round(rough, 2), used=round(used, 2),
+                 camera_above_cm=round(float(abs(pad.o @ n)) + BALL, 1), camera_behind_cm=round(float(pad.o @ pad.fwd), 1))
+    return pad, facts
+
+
+class Eye(threading.Thread):
+    """Reads one camera, finds the ball in every picture. `.out` = (picture number, s when it reached the computer, (u, v, r) or None)."""
+
+    def __init__(self, name=WRIST, colour="orange", film: Path | None = None, look=True):
+        super().__init__(daemon=True)
+        self.cap = cv2.VideoCapture(index_of(name), cv2.CAP_AVFOUNDATION)
+        for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
+            self.cap.set(k, v)
+        self.colour, self.look, self.near = colour, look, None
+        self.out, self.img, self.stopping, self.n, self.times = None, None, False, 0, []
+        self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
+
+    def run(self):
+        bad = 0
+        while not self.stopping and bad < 100:
+            ok, f = self.cap.read(); t = time.perf_counter()
+            if not ok:
+                bad += 1; continue
+            bad = 0
+            if f.shape[1::-1] != (1280, 720):
+                f = cv2.resize(f, (1280, 720))
+            small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
+            self.n += 1; self.times.append(t); self.img = small; self.out = (self.n, t, find(small, self.colour, self.near) if self.look else None)
+            if self.film:
+                self.film.write(f)                                       # after publishing, so filming does not delay the ball
+        self.cap.release()
+        if self.film:
+            self.film.release()
+
+    def stop(self):
+        self.stopping = True; self.join(timeout=5)
+
+
+def drawn(pad: Paddle, xy, rng, back=None, colour=(20, 120, 245), noise=4.0):
+    """A pretend picture: dark round paddle, shaded ball, camera noise."""
+    img = np.full((H, W, 3), (105, 150, 185), np.uint8) if back is None else back.copy()
+    n = np.cross(pad.fwd, pad.left); a = np.linspace(0, 2 * np.pi, 90)
+    rim = pad.o - n * BALL + 7.6 * (np.cos(a)[:, None] * pad.fwd + np.sin(a)[:, None] * pad.left); rim = rim[rim[:, 2] > 2]
+    cv2.fillPoly(img, [np.stack([W / 2 + pad.f * rim[:, 0] / rim[:, 2], H / 2 + pad.f * rim[:, 1] / rim[:, 2]], 1).round().astype(np.int32)], (28, 26, 26), cv2.LINE_AA)
+    P = pad.o + np.asarray(xy) @ np.stack([pad.fwd, pad.left])
+    y, x = np.mgrid[0:H, 0:W]; ray = np.stack([(x - W / 2) / pad.f, (y - H / 2) / pad.f, np.ones((H, W))], -1)            # the sphere, ray by ray
+    b = ray @ P; q = (ray ** 2).sum(-1); disc = b ** 2 - q * (P @ P - BALL ** 2); hit = disc > 0
+    s = (b[hit] - np.sqrt(disc[hit])) / q[hit]; normal = (ray[hit] * s[:, None] - P) / BALL; light = np.clip(normal @ np.array([-.3, -.85, -.45]), 0, 1)
+    img[hit] = np.clip(np.array(colour) * (.45 + .6 * light[:, None]) + 200 * light[:, None] ** 40, 0, 255)
+    return np.clip(cv2.GaussianBlur(img, (3, 3), 0) + rng.normal(0, noise, img.shape), 0, 255).astype(np.uint8)
+
+
+def pretend_paddle(f=430.0, up=6.5, behind=20.0, down=16.0):
+    """Camera `up` cm above the paddle and `behind` its middle, looking `down` degrees below level."""
+    c, s = np.cos(np.deg2rad(down)), np.sin(np.deg2rad(down)); h = up - BALL
+    turn = lambda fwd, left, high: np.array([-left, -high * c + fwd * s * -1, fwd * c - high * s])      # paddle directions -> camera (right, down, away)
+    return Paddle(f, turn(behind, 0, -h), turn(1, 0, 0), turn(0, 1, 0))
+
+
+def test():
+    rng = np.random.default_rng(0); true = pretend_paddle(); back = None
+    if len(sys.argv) > 2:
+        back = cv2.resize(cv2.imread(sys.argv[2]), (W, H))
+    t = np.linspace(0, 1, 260); r = np.where(t < .6, 7.2, 7.2 * np.abs(np.cos(9 * t))); a = 2 * np.pi * t * 4
+    path = np.stack([r * np.cos(a), r * np.sin(a)], 1); obs, took = [], []
+    for xy in path:
+        img = drawn(true, xy, rng, back); t0 = time.perf_counter(); o = find(img); took.append(time.perf_counter() - t0); obs.append(o)
+    got = np.array([o is not None for o in obs]); err = np.array([np.subtract(o, true.pixel(x)) for o, x in zip(obs, path) if o])
+    print(f"ball found in {got.mean():.0%} of {len(path)} drawn pictures, {1000 * np.median(took):.1f} ms each; off by {np.abs(err).mean(0).round(2)} px (across, down, radius)")
+    pad, facts = calibrate([o for o in obs if o]); print("calibration:", facts, f"(true lens {true.f:.0f}, camera 6.5 up, 20 behind)")
+    e = np.array([pad.place(o)[0] - x for o, x in zip(obs, path) if o]); print(f"place on the paddle: off by {np.abs(e).mean(0).round(2)} cm on average, {np.abs(e).max(0).round(2)} at worst (forward, left)")
+    print("round trip:", np.abs(np.array([true.place(true.pixel(x))[0] - x for x in path])).max().round(6))
+    cv2.imwrite(str(HERE / "runs" / "drawn.jpg"), np.hstack([drawn(true, x, rng, back) for x in ((0, 0), (6, 4))]))
+    empty = drawn(true, (0, 400), rng, back); print("no ball in the picture ->", find(empty))
+    return got.mean() > .97 and np.abs(e).mean() < .3
+
+
+if __name__ == "__main__":
+    (HERE / "runs").mkdir(exist_ok=True); cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "test":
+        sys.exit(0 if test() else 1)
+    elif cmd == "look":
+        c = sys.argv[sys.argv.index("--ball") + 1] if "--ball" in sys.argv else "orange"; e = Eye(colour=c); e.start(); time.sleep(1.5); img, o = e.img.copy(), e.out; e.stop()
+        print("found (across, down, radius px):", o[2])
+        if o[2]:
+            cv2.circle(img, (int(o[2][0]), int(o[2][1])), int(o[2][2]), (0, 255, 0), 1)
+        cv2.imwrite(str(HERE / "runs" / "look.jpg"), img); print(HERE / "runs" / "look.jpg")
+    else:
+        sys.exit(__doc__)
