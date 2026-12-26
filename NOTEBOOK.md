@@ -38,7 +38,7 @@ never measured, nor any joint with a paddle's weight, so every pretend arm draws
   wrong way, a dropped ball and a blocked wrist are all noticed.
 
 **Review of the arm code by a separate agent, before the arm moves.** It read everything and tried the arm's code on made-up motors. Eight faults, all
-in parts my own check could not reach; all fixed, and its made-up motors are now `check.py bus`:
+that my own check had missed; all fixed, and its made-up motors are now `check.py bus`:
 - One wrong position reading, copied into the goals by a "blocked" stop, would have thrown the elbow (165 deg in its test). The drawing project
   had solved this already and I had copied the older code. Now a reading that does not fit is believed only as the middle of three.
 - The paddle's weight probably makes the arm hang by 5 to 14 deg (its estimate). From about 9 deg on, my "wrist does not follow" stop would have ended every run.
