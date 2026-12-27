@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle faults bus; do $PY check.py $p & done; wait      # eight independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 faults bus; do $PY check.py $p & done; wait      # ten independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -68,18 +68,44 @@ def keep2():
     eight(range(4, 8))
 
 
+MINE = dict(rub=(.62, .43), stick=(1.25, 1.56), lag=(.03, .05), bus=.02, cam=.046, sag=(.76, .41), lean=(.4, 2.2), drag=.015)      # the real arm, 27 Dec 2026
+
+
+def slow_hand(late):
+    """This arm's own numbers. The finger leaves the ball only `late` s after the beep, and the lean is known to 1 deg."""
+    kept, rms = [], []
+    for seed in range(3):
+        w = B.Pretend("orange", None, seed=seed, **MINE); r = np.random.default_rng(seed + 50); at = r.uniform(-2, 2, 2); w.x = at.copy(); w.hand = lambda t: at; put = w.step; off = [np.inf]
+
+        def step(dt, w=w, put=put, off=off):
+            if w.t > off[0]:
+                w.hand = None
+            put(dt)
+        w.step = step; w.beep = lambda name="Tink", w=w, off=off: off.__setitem__(0, w.t + late) if name == "Tink" else None
+        s, k, e, *_ = B.go(w, w.pad, .046, np.array(MINE["lean"]) + r.uniform(-1, 1, 2), 12, say=quiet)[0]; kept.append(k); rms.append(e)
+    must(f"finger leaves {late} s after the beep", all(kept), f"{sum(kept)} of 3 kept, {np.nanmean(rms):.2f} cm")
+
+
+def finger():
+    slow_hand(0.0); slow_hand(.5)
+
+
+def finger2():
+    slow_hand(1.0); slow_hand(1.5)
+
+
 def circle():
-    w = B.Pretend("orange", None, seed=3); put_down(w); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 25, circle=3.0, say=quiet); must("circle of 3 cm", k, f"{e:.2f} cm off the circle")
+    w = B.Pretend("orange", None, seed=3); put_down(w); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 25, circle=3.0, say=quiet)[0]; must("circle of 3 cm", k, f"{e:.2f} cm off the circle")
 
 def eight(seeds):
     kept, rms = [], []
     for seed in seeds:
-        w = B.Pretend("orange", None, seed=seed); put_down(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet); kept.append(k); rms.append(e)
+        w = B.Pretend("orange", None, seed=seed); put_down(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet)[0]; kept.append(k); rms.append(e)
     must("ball kept 20 s on four different arms", all(kept), f"{sum(kept)} of 4, {np.median(rms):.2f} cm from the middle")
 
 
 def faults():
-    w = B.Pretend("orange", None, flip=True); put_down(w); s, k, *_ = B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet); must("a dropped ball is noticed", not k and s < 5, f"after {s:.1f} s"); must("goals stayed within the limit", np.abs(np.array([g for _, g in w.goals])).max() <= B.MOST + .1)
+    w = B.Pretend("orange", None, flip=True); put_down(w); s, k, *_ = B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet)[0]; must("a dropped ball is noticed", not k and s < 5, f"after {s:.1f} s"); must("goals stayed within the limit", np.abs(np.array([g for _, g in w.goals])).max() <= B.MOST + .1)
     w = B.Pretend("orange", None); put_down(w); w.tilt = lambda: np.array([12.0, 0.0])
     try:
         B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet); ok = False
@@ -165,6 +191,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))

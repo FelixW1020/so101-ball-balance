@@ -1,0 +1,32 @@
+{
+ "cam_delay": 0.0462,
+ "joints": [
+  {
+   "delay": 0.0475,
+   "match": 0.980125376969726,
+   "rub": 0.6229,
+   "stick": 1.2518,
+   "lag": 0.0303,
+   "bus": 0.0175,
+   "sag": 0.7624,
+   "miss": 0.141
+  },
+  {
+   "delay": 0.045,
+   "match": 0.997929228791235,
+   "rub": 0.4292,
+   "stick": 1.5572,
+   "lag": 0.0503,
+   "bus": 0.0216,
+   "sag": 0.4084,
+   "miss": 0.076
+  }
+ ],
+ "tilt_ok": true,
+ "updated": "2026-12-27 00:53:27",
+ "lean": [
+  0.4,
+  2.2
+ ],
+ "tilt_shown_by": "27 Dec 2026: wiggle film. Room moves 5 px up per deg of far-edge-down asked, turns 0.86 deg clockwise per deg of left-edge-down asked: both signs right. Lean from round 1 of the tilt test; rounds 2 and 3 were not done"
+}

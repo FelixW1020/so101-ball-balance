@@ -52,7 +52,7 @@ def mask(img, colour="orange", dark=False):
 
 def ring(c, m, tries=150):
     """The ball's circle in an outline `c` of which a part belongs to something else as pale (bare wood, glare on the table), or None."""
-    p = c[:, 0].astype(float); p = p[(p[:, 0] > 1) & (p[:, 0] < W - 2) & (p[:, 1] > 1) & (p[:, 1] < H - 2)]
+    H, W = m.shape; p = c[:, 0].astype(float); p = p[(p[:, 0] > 1) & (p[:, 0] < W - 2) & (p[:, 1] > 1) & (p[:, 1] < H - 2)]
     if len(p) < 40:
         return None
     g = np.random.default_rng(len(p)); i = g.integers(0, len(p), (tries, 1)); far = g.integers(8, 60, (tries, 2)); q = p[np.hstack([i, i + far[:, :1], i + far.sum(1, keepdims=True)]) % len(p)]
@@ -81,13 +81,16 @@ def rubber(img):
     return m if cv2.countNonZero(m) > 3000 else None
 
 
-def find(img, colour="orange", near=None, dark=False):
+def find(img, colour="orange", near=None, dark=False, box=None):
     """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
     On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not."""
-    m = mask(img, colour, dark); red = rubber(img); best = None
+    if box:                                                              # only where a ball on the paddle can be: three times as fast
+        o = find(img[box[1]:box[3], box[0]:box[2]], colour, near and (near[0] - box[0], near[1] - box[1], near[2]), dark)
+        return o and (o[0] + box[0], o[1] + box[1], o[2])
+    H, W = img.shape[:2]; m = mask(img, colour, dark); red = rubber(img); best = None
     low = np.flatnonzero((red > 0).sum(1) > 60).max(initial=0) if red is not None else H          # the row where the rubber ends, towards the hand
     for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
-        if len(c) < 30:
+        if len(c) < 30 or min(cv2.boundingRect(c)[2:]) < 16:
             continue
         hull = cv2.convexHull(c); area = cv2.contourArea(hull)          # the hull closes over highlights and print on the ball
         (u, v), r = cv2.minEnclosingCircle(hull); fill = area / (np.pi * r * r)
@@ -132,6 +135,11 @@ class Paddle:
         """cm on the paddle (..., 2) -> u, v, radius (..., 3)"""
         P = self.o + np.asarray(xy, float) @ np.stack([self.fwd, self.left]); Z = P[..., 2]
         return np.stack([W / 2 + self.f * P[..., 0] / Z, H / 2 + self.f * P[..., 1] / Z, self.f * BALL / np.sqrt(np.maximum(Z ** 2 - BALL ** 2, 1e-6))], -1)
+
+    def box(self, reach=9.0):
+        """The part of the picture (left, top, right, bottom) in which a ball on the paddle can be."""
+        a = np.linspace(0, 2 * np.pi, 40); p = self.pixel(reach * np.stack([np.cos(a), np.sin(a)], 1)); lo, hi = (p[:, :2] - p[:, 2:]).min(0), (p[:, :2] + p[:, 2:]).max(0)
+        return int(max(lo[0], 0)), int(max(lo[1], 0)), int(min(hi[0], W)), int(min(max(hi[1], H * .58), H))
 
     def place(self, uvr):
         """u, v, radius -> cm on the paddle, and how badly the three disagree (px). Position and size are used together."""
@@ -182,7 +190,7 @@ class Eye(threading.Thread):
         self.cap = cv2.VideoCapture(index_of(name), cv2.CAP_AVFOUNDATION)
         for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
             self.cap.set(k, v)
-        self.colour, self.look, self.near = colour, look, None
+        self.colour, self.look, self.near, self.box = colour, look, None, None
         self.out, self.img, self.stopping, self.n, self.times = None, None, False, 0, []
         self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
 
@@ -196,7 +204,7 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.out = (self.n, t, find(small, self.colour, self.near) if self.look else None)
+            self.n += 1; self.times.append(t); self.img = small; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look else None)
             if self.film:
                 self.film.write(f)                                       # after publishing, so filming does not delay the ball
         self.cap.release()
