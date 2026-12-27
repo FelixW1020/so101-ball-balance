@@ -69,6 +69,11 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
   learned a false lean from the held ball, and the ball shot off when it was let go. Now there is no cue: the arm waits until the camera no longer sees a hand, and only brakes the ball until then.
 - **The paddle drooped in the grip,** about 5 deg in all, a little with every press of a finger: jaws on the two edges of the handle are a hinge. It needs a brace.
 
+- **`feel.py`, at Felix's wish: just balance by feel,** without a pass mark or a calibration run. One rule: tilt against where the ball is and how fast it rolls; a ball that keeps drifting changes the idea of level.
+  On the pretend arm with this arm's friction it kept the ball in all 5 runs of 40 s (first guess of the lean 1 to 2 deg wrong) and went on after the ball was knocked off and put back. Not tried on the real arm.
+- **Rest with the paddle in** (`rig.py rest`): the elbow had reached 51 C from holding level. The old way of unfolding would have brought the paddle's far end to 5 cm above the table (worked out on paper, not run);
+  now the arm stands up first, as it came down.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

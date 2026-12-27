@@ -30,6 +30,7 @@ FLAG, EMPTY = "--i-may-move-the-arm", "--jaws-are-empty"
 POSE = (22.0, 0.0, 20.0)           # fingertips: cm forward, left, above the table. The paddle's middle is about 12 cm further out
 ROLL_LEVEL = 16.0                  # deg of wrist roll with the jaws opening sideways, so the blade lies flat (measured 21 Dec 2026)
 UNFOLD = {"shoulder_lift": -60.0, "elbow_flex": 60.0, "wrist_flex": 20.0}
+UPRIGHT = (0.0, -96.0, 72.0, -70.0)         # what the jaws hold points straight up, above the base
 SPEED, RATE, BEHIND, HOT, WARM = 280, 50, 170, 60, 55   # raw units/s, Hz, raw units, C: stop at HOT, do not start at WARM (the motors switch themselves off at 70, and the arm falls)
 OPEN = 0.70                        # share of the jaws' range for a handle about 3 cm wide
 
@@ -88,8 +89,8 @@ class Arm:
         if not all(v == 1 for v in on.values()):
             self.bus.enable_torque(num_retry=3)
         d = to_deg(self.goal)
-        if d[1] < -90 and d[2] > 80 and d[3] < -70:                # folded: come up before reaching out
-            self.move(UNFOLD, "unfolding")
+        if d[1] < -90 and d[2] > 80 and d[3] < -70:                # folded: stand up first, as `rest` came down. By way of UNFOLD a paddle's far end came within 5 cm of the table
+            self.move(dict(zip(ARM, (*UPRIGHT, d[4]))), "standing up", least=4.0)
 
     def write(self, goal, tries=0):
         self.bus.sync_write("Goal_Position", goal, normalize=False, num_retry=tries)
@@ -144,7 +145,7 @@ class Arm:
         """With the paddle in the jaws: up, then back onto the arm's own stops (as the drawing project does with its pencil). The base, shoulder and
         elbow motors go off and cool. The wrist stays on: it holds the paddle upright, which takes next to no force; limp it might tip over."""
         roll = to_deg(self.goal)[4]
-        self.move(dict(zip(ARM, (0.0, -96.0, 72.0, -70.0, roll))), "upright", least=6.0)
+        self.move(dict(zip(ARM, (*UPRIGHT, roll))), "upright", least=6.0)
         lift, elbow = limits("shoulder_lift")[0], limits("elbow_flex")[1]
         self.move({"shoulder_lift": lift, "elbow_flex": elbow, "wrist_flex": -90.0 - lift - elbow}, "folding", least=4.0)
         self.bus.disable_torque(["shoulder_pan", "shoulder_lift", "elbow_flex"], num_retry=3); time.sleep(1.0)
