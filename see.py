@@ -85,6 +85,7 @@ def find(img, colour="orange", near=None):
     """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
     On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not."""
     m = mask(img, colour); red = rubber(img); best = None
+    low = np.flatnonzero((red > 0).sum(1) > 60).max(initial=0) if red is not None else H          # the row where the rubber ends, towards the hand
     for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
         if len(c) < 30:
             continue
@@ -99,7 +100,7 @@ def find(img, colour="orange", near=None):
                 continue
         if red is not None:
             edge = np.zeros((H, W), np.uint8); cv2.circle(edge, (int(round(o[0])), int(round(o[1]))), int(o[2] + 6), 255, 7)
-            if o[2] < 17 or cv2.countNonZero(edge & red) < .10 * 44 * o[2]:    # 44 r: about the area of that band
+            if o[2] < 17 or o[1] > low - .3 * o[2] or cv2.countNonZero(edge & red) < .10 * 44 * o[2]:    # 44 r: about the area of that band
                 continue
         score = o[2] if near is None else -np.hypot(o[0] - near[0], o[1] - near[1]) - 2 * abs(o[2] - near[2])
         if best is None or score > best[0]:
