@@ -40,26 +40,70 @@ def index_of(name: str) -> int:
     sys.exit(f"camera {name} is not connected (found: {[n for _, n in ids]})")
 
 
-def find(img, colour="orange", near=None):
-    """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known."""
+def mask(img, colour="orange"):
+    """Where the ball's colour is. Under the ring light the camera shows the orange ball pale and its top burnt out white (measured 27 Dec
+    2026: hue 3-25, saturation 0-140, brightness over 240); the red rubber stays at hue -5 to -2, saturation over 100."""
     lo, hi = COLOURS[colour] if isinstance(colour, str) else colour
-    m = cv2.inRange(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), np.array(lo), np.array(hi))
-    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    best = None
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array(lo), np.array(hi))
+    if colour == "orange":
+        m |= cv2.inRange(hsv, np.array((1, 0, 228)), np.array((30, 175, 255))) | cv2.inRange(hsv, np.array((0, 0, 228)), np.array((179, 60, 255)))
+    return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+
+
+def ring(c, m, tries=150):
+    """The ball's circle in an outline `c` of which a part belongs to something else as pale (bare wood, glare on the table), or None."""
+    p = c[:, 0].astype(float); p = p[(p[:, 0] > 1) & (p[:, 0] < W - 2) & (p[:, 1] > 1) & (p[:, 1] < H - 2)]
+    if len(p) < 40:
+        return None
+    g = np.random.default_rng(len(p)); i = g.integers(0, len(p), (tries, 1)); far = g.integers(8, 60, (tries, 2)); q = p[np.hstack([i, i + far[:, :1], i + far.sum(1, keepdims=True)]) % len(p)]
+    A = 2 * (q[:, 1:] - q[:, :1]); y = (q[:, 1:] ** 2).sum(2) - (q[:, :1] ** 2).sum(2); det = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1] * A[:, 1, 0]; ok = np.abs(det) > 1
+    A, y, det, q = A[ok], y[ok], det[ok], q[ok]
+    mid = np.stack([(y[:, 0] * A[:, 1, 1] - y[:, 1] * A[:, 0, 1]) / det, (y[:, 1] * A[:, 0, 0] - y[:, 0] * A[:, 1, 0]) / det], 1); r = np.linalg.norm(q[:, 0] - mid, axis=1)
+    ok = (r > 12) & (r < 90); mid, r = mid[ok], r[ok]
+    if not len(r):
+        return None
+    d = np.abs(np.linalg.norm(p[None] - mid[:, None], axis=2) - r[:, None]); k = int(((d < 1.5).sum(1) / r).argmax()); mid, r = mid[k], r[k]
+    for lim in (4.0, 3.5, 3.5):                                          # least squares on the points that lie on it. The ball looks a little oval
+        on = p[np.abs(np.linalg.norm(p - mid, axis=1) - r) < lim]        # (49 to 53 px, off the lens's middle), so every direction counts the same
+        if len(on) < 20:
+            return None
+        b = ((np.arctan2(*(on - mid).T[::-1]) / np.pi + 1) * 17.999).astype(int); w = (1 / np.bincount(b, minlength=36)[b]) ** .5
+        s = np.linalg.lstsq(np.column_stack([2 * on, np.ones(len(on))]) * w[:, None], (on ** 2).sum(1) * w, rcond=None)[0]; mid, r = s[:2], float(np.sqrt(max(s[2] + s[:2] @ s[:2], 1)))
+    round_ = len(np.unique(b)) / 36                                      # share of the circle that was seen
+    disc = np.zeros((H, W), np.uint8); cv2.circle(disc, (int(round(mid[0])), int(round(mid[1]))), int(r - 2), 255, -1)
+    full = cv2.countNonZero(disc & m) / max(cv2.countNonZero(disc), 1)
+    return (mid[0], mid[1], r + .5) if 12 < r < 90 and round_ > .45 and full > .93 else None              # + .5: the outline runs through the outermost pixels' middles
+
+
+def rubber(img):
+    """Where the paddle's red rubber is, or None when the paddle in the picture is not red."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array((170, 75, 150)), np.array((179, 255, 255)))
+    return m if cv2.countNonZero(m) > 3000 else None
+
+
+def find(img, colour="orange", near=None):
+    """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
+    On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not."""
+    m = mask(img, colour); red = rubber(img); best = None
     for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
         if len(c) < 30:
             continue
         hull = cv2.convexHull(c); area = cv2.contourArea(hull)          # the hull closes over highlights and print on the ball
-        (u, v), r = cv2.minEnclosingCircle(hull)
-        if not 9 < r < 130 or u - r < 1 or u + r > W - 2 or v - r < 1 or v + r > H - 2:
-            continue
-        fill = area / (np.pi * r * r)
-        if fill < .80 or cv2.contourArea(c) < .55 * area:               # not round: a hand, the table's edge
-            continue
-        M = cv2.moments(hull); u, v, r = M["m10"] / M["m00"], M["m01"] / M["m00"], np.sqrt(area / np.pi)
-        score = r * fill if near is None else -np.hypot(u - near[0], v - near[1]) - 2 * abs(r - near[2])
+        (u, v), r = cv2.minEnclosingCircle(hull); fill = area / (np.pi * r * r)
+        inside = not (u - r < 1 or u + r > W - 2 or v - r < 1 or v + r > H - 2)
+        if 9 < r < 130 and inside and fill > .93 and cv2.contourArea(c) > .55 * area:
+            M = cv2.moments(hull); o = M["m10"] / M["m00"], M["m01"] / M["m00"], np.sqrt(area / np.pi)
+        else:                                                            # not round: the ball in front of something as pale, or no ball
+            o = ring(c, m)
+            if o is None:
+                continue
+        if red is not None:
+            edge = np.zeros((H, W), np.uint8); cv2.circle(edge, (int(round(o[0])), int(round(o[1]))), int(o[2] + 6), 255, 7)
+            if o[2] < 17 or cv2.countNonZero(edge & red) < .10 * 44 * o[2]:    # 44 r: about the area of that band
+                continue
+        score = o[2] if near is None else -np.hypot(o[0] - near[0], o[1] - near[1]) - 2 * abs(o[2] - near[2])
         if best is None or score > best[0]:
-            best = (score, (u, v, r))
+            best = (score, o)
     return best and best[1]
 
 
