@@ -7,6 +7,7 @@ Taken from the Geometry Dash project's arm.py (used on this arm since 21 Dec 202
     $PY rig.py grip --i-may-move-the-arm           # close until the jaws meet the handle, then a little more
     $PY rig.py level --i-may-move-the-arm          # (again) to the balancing pose, jaws untouched
     $PY rig.py release --i-may-move-the-arm        # open the jaws: hold the paddle first
+    $PY rig.py rest --i-may-move-the-arm           # paddle stays in: stand it upright above the base, fold, shoulder and elbow motors off
     $PY rig.py park --i-may-move-the-arm --jaws-are-empty        # fold and switch the motors off
 
 Every command but `park` leaves the arm holding, and nothing watches the heat then: park it between sessions (the elbow
@@ -139,6 +140,15 @@ class Arm:
                 return now
         raise RuntimeError("the jaws closed without meeting a handle")
 
+    def rest(self):
+        """With the paddle in the jaws: up, then back onto the arm's own stops (as the drawing project does with its pencil). The base, shoulder and
+        elbow motors go off and cool. The wrist stays on: it holds the paddle upright, which takes next to no force; limp it might tip over."""
+        roll = to_deg(self.goal)[4]
+        self.move(dict(zip(ARM, (0.0, -96.0, 72.0, -70.0, roll))), "upright", least=6.0)
+        lift, elbow = limits("shoulder_lift")[0], limits("elbow_flex")[1]
+        self.move({"shoulder_lift": lift, "elbow_flex": elbow, "wrist_flex": -90.0 - lift - elbow}, "folding", least=4.0)
+        self.bus.disable_torque(["shoulder_pan", "shoulder_lift", "elbow_flex"], num_retry=3); time.sleep(1.0)
+
     def close(self):
         self.bus.disconnect(disable_torque=False)
 
@@ -153,7 +163,7 @@ def describe(arm):
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd not in ("status", "present", "grip", "level", "release", "park"):
+    if cmd not in ("status", "present", "grip", "level", "release", "rest", "park"):
         sys.exit(__doc__)
     if cmd != "status" and FLAG not in sys.argv:
         sys.exit(f"this moves the arm: add {FLAG} once Felix has said yes and the table is clear")
@@ -172,6 +182,8 @@ def main():
             arm.level(); describe(arm)
         elif cmd == "release":
             arm.jaws(OPEN)
+        elif cmd == "rest":
+            arm.rest(); describe(arm)
         elif cmd == "park":
             arm.move(UNFOLD | {"shoulder_pan": 0.0}, "folding"); arm.P.park(Thrice(arm.bus), hold=False)
         print("temperatures:", arm.temps())
