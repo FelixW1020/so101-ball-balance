@@ -4,7 +4,7 @@ Everything tried, including what failed, and what replaced it.
 
 ## Where things stand (26 Dec 2026)
 - The whole chain works on a pretend arm: pictures, ball finder, controller, sticking wrist, rolling ball.
-- **Nothing has run on the real arm.** Next: the steps "At the table" in README.md. Moving the arm needs Felix's yes.
+- On the real arm the wiggle test and the ball finder work. **It has not balanced a ball yet** (27 Dec 2026); next: brace the paddle, `balance.py look`, `balance.py go`.
 - Pass mark, set beforehand: 60 s without a drop in 3 of 5 tries.
 
 ## 26 Dec 2026
@@ -55,6 +55,19 @@ worked out from how the ball rolls off. Leans of 0 to 2.5 deg are found to about
 
 **Read from the real arm, nothing moved (26 Dec, about 17:00):** stiffness 32 on base, shoulder, elbow and wrist flex, 16 on wrist roll and jaws; 31 to 35 C, jaws 45 C.
 In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the middle).
+
+## 27 Dec 2026, first time on the real arm
+
+- **Grip.** The first grip had the camera at the side: it saw only the paddle's edge. Now the camera is on top and the jaws hold the two narrow edges of the handle, red side up.
+- **Wiggle test.** Camera 46 ms late (assumed 110). Friction 0.62 deg (wrist flex) and 0.43 deg (roll), more than the 0.30 assumed. The room in the film moves the right way for both joints, so the signs are right.
+- **Ball finder.** The first limits did not find the real ball at all: under the ring light it is pale and its top burnt out white. Then bare wood counted as a ball in 211 of 629
+  pictures of the empty paddle; now 0. In the shadow of a hand the ball was lost (153 of 551 pictures); now 447. It had also become so slow that the camera ran at half speed; now about 3 ms a picture.
+- **Calibration by rolling the ball gave a paddle 35 cm long**: the ball had stayed on the far half and a finger lifted it at times. Replaced by a fit of the red rubber's outline and the ball together;
+  the outline alone, from one picture, now says where the paddle lies (`balance.py look`).
+- **Tilt test.** Round 1: the paddle leans 0.4 deg forward and 2.2 deg to the arm's left. Rounds 2 and 3 were not done: the ball rolled off before the program had taken it as resting.
+- **First two balancing tries: the program said 6.4 s and 3.6 s. Both are void.** The film shows a finger on the ball the whole time. The voice had talked over the "let go" sound. The controller meanwhile
+  learned a false lean from the held ball, and the ball shot off when it was let go. Now there is no cue: the arm waits until the camera no longer sees a hand, and only brakes the ball until then.
+- **The paddle drooped in the grip,** about 5 deg in all, a little with every press of a finger: jaws on the two edges of the handle are a hinge. It needs a brace.
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.

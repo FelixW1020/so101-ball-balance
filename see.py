@@ -182,6 +182,59 @@ def calibrate(obs, colour="orange", round_=1.0) -> tuple[Paddle, dict]:
     return pad, facts
 
 
+def outline(img):
+    """The edge of the red rubber (N, 2) px, or None. Only the bright red: the cloth behind the paddle is red too."""
+    m = cv2.inRange(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), np.array((168, 75, 170)), np.array((179, 255, 255))); cs = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+    c = max(cs, key=cv2.contourArea, default=None)
+    return c[:, 0].astype(float) if c is not None and cv2.contourArea(c) > 5000 else None
+
+
+def hand(img):
+    """How many pixels of the upper part of the picture look like skin (nobody there: under 1600; a hand on the ball: 5000 and more)."""
+    h = cv2.cvtColor(img[:115], cv2.COLOR_BGR2HSV); return cv2.countNonZero(cv2.inRange(h, np.array((0, 45, 140)), np.array((12, 190, 255))) | cv2.inRange(h, np.array((165, 45, 140)), np.array((179, 190, 255))))
+
+
+class Shape:
+    """The rubber of this paddle: an oval `a` cm long (from its middle to the far end) and `b` wide, cut straight `e` cm before its middle.
+    With that known, one picture of the empty paddle says where it lies: after every new grip, and whenever it has slipped."""
+    KEYS = "pitch", "roll", "h", "X", "Z", "head"
+
+    def __init__(self, f, a, b, e):
+        self.f, self.a, self.b, self.e = f, a, b, e
+        t = np.linspace(0, 2 * np.pi, 361); q = np.stack([a * np.cos(t), b * np.sin(t)], 1); q = q[q[:, 0] > -e]; y = b * np.sqrt(1 - (e / a) ** 2)
+        self.rim = np.vstack([q, np.stack([np.full(41, -e), np.linspace(-y, y, 41)], 1)])
+
+    def axes(self, x):
+        t, r, h = np.deg2rad([x[0], x[1], x[5]]); n = np.array([np.sin(r) * np.cos(t), -np.cos(r) * np.cos(t), -np.sin(t)]); fw = np.array([0, 0, 1.0]) - n[2] * n; fw /= np.linalg.norm(fw); lf = np.cross(n, fw)
+        F, L = np.cos(h) * fw + np.sin(h) * lf, -np.sin(h) * fw + np.cos(h) * lf; return n, F, L, fw * x[4] + lf * x[3] - n * x[2]
+
+    def drawn(self, x):
+        n, F, L, o = self.axes(x); P = o + self.rim @ np.stack([F, L]); return np.stack([W / 2 + self.f * P[:, 0] / P[:, 2], H / 2 + self.f * P[:, 1] / P[:, 2]], 1)
+
+    def fit(self, c, x0=(22, -2, 5.6, -1.6, 18.3, -6)):
+        """outline -> pose, mean distance of the outline from the drawn one (px)"""
+        c = c[::2]; x = np.array(x0, float); step = np.array([.05, .05, .02, .02, .05, .05])
+
+        def off(x):
+            q = self.drawn(x); d = q[None] - c[:, None]; j = (d ** 2).sum(2).argmin(1); a, b = q[j - 1], q[(j + 1) % len(q)]; t = b - a; k = np.stack([-t[:, 1], t[:, 0]], 1) / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-6)
+            return ((c - q[j]) * k).sum(1)
+        damp = 1e-2
+        for _ in range(40):
+            r = off(x); w = 1 / np.maximum(1, np.abs(r) / 1.5); J = np.stack([(off(x + e) - off(x - e)) / (2 * e.sum()) for e in np.diag(step)], 1); A = J.T @ (J * w[:, None]); d = -np.linalg.solve(A + damp * np.diag(np.diag(A) + 1e-9), J.T @ (r * w))
+            y = x + np.clip(d, -4, 4); damp = damp * .4 if np.abs(off(y)).clip(0, 3).sum() < np.abs(r).clip(0, 3).sum() else damp * 6; x = y if damp < 1e3 and np.abs(off(y)).clip(0, 3).sum() < np.abs(r).clip(0, 3).sum() else x
+            if damp > 1e3 or np.abs(d).max() < 1e-3:
+                break
+        return x, float(np.abs(off(x)).mean())
+
+    def paddle(self, x):
+        n, F, L, o = self.axes(x); return Paddle(self.f, o + F * (self.a - self.e) / 2 + n * BALL, F, L, ((self.a + self.e) / 2, self.b))
+
+
+def lean_change(old, new):
+    """deg by which the paddle leans more (far edge down, arm's left down) in `new` than in `old`, both seen by the same camera on the hand."""
+    n0, n1 = (np.cross(p.fwd, p.left) for p in (old, new)); return np.degrees([np.arcsin(np.clip((n1 - n0) @ old.fwd, -1, 1)), np.arcsin(np.clip((n1 - n0) @ old.left, -1, 1))])
+
+
 class Eye(threading.Thread):
     """Reads one camera, finds the ball in every picture. `.out` = (picture number, s when it reached the computer, (u, v, r) or None)."""
 
@@ -191,7 +244,7 @@ class Eye(threading.Thread):
         for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
             self.cap.set(k, v)
         self.colour, self.look, self.near, self.box = colour, look, None, None
-        self.out, self.img, self.stopping, self.n, self.times = None, None, False, 0, []
+        self.out, self.img, self.stopping, self.n, self.times, self.skin = None, None, False, 0, [], 0
         self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
 
     def run(self):
@@ -204,7 +257,7 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look else None)
+            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look else None)
             if self.film:
                 self.film.write(f)                                       # after publishing, so filming does not delay the ball
         self.cap.release()

@@ -71,42 +71,47 @@ def keep2():
 MINE = dict(rub=(.62, .43), stick=(1.25, 1.56), lag=(.03, .05), bus=.02, cam=.046, sag=(.76, .41), lean=(.4, 2.2), drag=.015)      # the real arm, 27 Dec 2026
 
 
-def slow_hand(late):
-    """This arm's own numbers. The finger leaves the ball only `late` s after the beep, and the lean is known to 1 deg."""
-    kept, rms = [], []
-    for seed in range(3):
-        w = B.Pretend("orange", None, seed=seed, **MINE); r = np.random.default_rng(seed + 50); at = r.uniform(-2, 2, 2); w.x = at.copy(); w.hand = lambda t: at; put = w.step; off = [np.inf]
+def let_go(w, at=(.8, -.6), after=1.5, lingers=.4):
+    """a finger holds the ball for `after` s without any cue, and the hand stays in the picture for `lingers` s more"""
+    at = np.array(at, float); w.x = at.copy(); w.hand = lambda t: at; put = w.step
 
-        def step(dt, w=w, put=put, off=off):
-            if w.t > off[0]:
-                w.hand = None
-            put(dt)
-        w.step = step; w.beep = lambda name="Tink", w=w, off=off: off.__setitem__(0, w.t + late) if name == "Tink" else None
+    def step(dt):
+        if w.hand and w.t > after:
+            w.hand = None; w.near = w.t + lingers
+        put(dt)
+    w.step = step
+
+
+def mine(after, lingers, seeds=range(3)):
+    """This arm's own numbers; the lean is known to 1 deg only."""
+    kept, rms = [], []
+    for seed in seeds:
+        w = B.Pretend("orange", None, seed=seed, **MINE); r = np.random.default_rng(seed + 50); let_go(w, r.uniform(-2, 2, 2), after, lingers)
         s, k, e, *_ = B.go(w, w.pad, .046, np.array(MINE["lean"]) + r.uniform(-1, 1, 2), 12, say=quiet)[0]; kept.append(k); rms.append(e)
-    must(f"finger leaves {late} s after the beep", all(kept), f"{sum(kept)} of 3 kept, {np.nanmean(rms):.2f} cm")
+    must(f"held {after} s, hand in the picture {lingers} s more", all(kept), f"{sum(kept)} of {len(kept)} kept, {np.nanmean(rms):.2f} cm")
 
 
 def finger():
-    slow_hand(0.0); slow_hand(.5)
+    mine(1.0, .3); mine(6.0, .5)
 
 
 def finger2():
-    slow_hand(1.0); slow_hand(1.5)
+    mine(2.0, 1.0); mine(2.0, 2.0)
 
 
 def circle():
-    w = B.Pretend("orange", None, seed=3); put_down(w); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 25, circle=3.0, say=quiet)[0]; must("circle of 3 cm", k, f"{e:.2f} cm off the circle")
+    w = B.Pretend("orange", None, seed=3); let_go(w); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 25, circle=3.0, say=quiet)[0]; must("circle of 3 cm", k, f"{e:.2f} cm off the circle")
 
 def eight(seeds):
     kept, rms = [], []
     for seed in seeds:
-        w = B.Pretend("orange", None, seed=seed); put_down(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet)[0]; kept.append(k); rms.append(e)
+        w = B.Pretend("orange", None, seed=seed); let_go(w, at=np.random.default_rng(seed).uniform(-1.8, 1.8, 2)); s, k, e, *_ = B.go(w, PAD, DELAY, np.zeros(2), 20, say=quiet)[0]; kept.append(k); rms.append(e)
     must("ball kept 20 s on four different arms", all(kept), f"{sum(kept)} of 4, {np.median(rms):.2f} cm from the middle")
 
 
 def faults():
-    w = B.Pretend("orange", None, flip=True); put_down(w); s, k, *_ = B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet)[0]; must("a dropped ball is noticed", not k and s < 5, f"after {s:.1f} s"); must("goals stayed within the limit", np.abs(np.array([g for _, g in w.goals])).max() <= B.MOST + .1)
-    w = B.Pretend("orange", None); put_down(w); w.tilt = lambda: np.array([12.0, 0.0])
+    w = B.Pretend("orange", None, flip=True); let_go(w); s, k, *_ = B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet)[0]; must("a dropped ball is noticed", not k and s < 5, f"after {s:.1f} s"); must("goals stayed within the limit", np.abs(np.array([g for _, g in w.goals])).max() <= B.MOST + .1)
+    w = B.Pretend("orange", None); let_go(w); w.tilt = lambda: np.array([12.0, 0.0])
     try:
         B.go(w, PAD, DELAY, np.zeros(2), 10, say=quiet); ok = False
     except B.Stop as e:

@@ -11,8 +11,10 @@ Every run leaves runs/<time>_<command>/ with the log, both cameras' films and th
 from __future__ import annotations
 
 import json
+import queue
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -42,13 +44,29 @@ def facts(**new):
     return d
 
 
+class Voice(threading.Thread):
+    """Says and plays one thing after the other, never two at once. Something new pushes out what has not begun yet."""
+
+    def __init__(self):
+        super().__init__(daemon=True); self.todo = queue.Queue(); self.start()
+
+    def run(self):
+        while (c := self.todo.get()) is not None:
+            subprocess.run(c)
+
+    def put(self, *cmd, now=False):
+        while now and not self.todo.empty():
+            self.todo.get_nowait()
+        self.todo.put(cmd)
+
+
 class Real:
     """The arm and the wrist camera. Tilt 0: far edge down, tilt 1: the arm's left edge down, both deg from level."""
 
     def __init__(self, colour, folder, look=True):
         import kin
         import rig
-        self.kin, self.rig, self.folder = kin, rig, folder
+        self.kin, self.rig, self.folder, self.voice = kin, rig, folder, Voice()
         self.eye = see.Eye(see.WRIST, colour, folder / "wrist.mp4", look); self.scene = see.Eye(see.SCENE, film=folder / "scene.mp4", look=False)
         self.eye.start(); self.scene.start(); self.arm = None
         try:
@@ -109,13 +127,13 @@ class Real:
         except Exception as e:  # noqa: BLE001
             print("could not level the paddle:", e)
         finally:
-            self.arm.close(); self.eye.stop(); self.scene.stop()
+            self.arm.close(); self.eye.stop(); self.scene.stop(); self.voice.todo.put(None); self.voice.join(timeout=8)
 
     def beep(self, name="Tink"):
-        subprocess.Popen(["afplay", f"/System/Library/Sounds/{name}.aiff"])
+        self.voice.put("afplay", f"/System/Library/Sounds/{name}.aiff")
 
     def speak(self, text):
-        subprocess.Popen(["say", "-r", "210", text])
+        self.voice.put("say", "-r", "210", text, now=True)
 
 
 class Pretend:
@@ -126,7 +144,7 @@ class Pretend:
         self.rng = np.random.default_rng(seed); self.p = {k: v[0] for k, v in sim.arms(1, self.rng, **(dict(cam=self.LATE, lost=.01, sag=(-1.2, .5)) | p)).items()}
         self.t = 0.0; self.q = np.zeros(2); self.moving = np.zeros(2, bool); self.goals = [(0.0, np.zeros(2))]; self.x = None; self.v = np.zeros(2); self.pad = see.pretend_paddle(); self.look = look
         self.back = cv2.GaussianBlur((np.random.default_rng(5).random((90, 160, 3)) * 255).astype(np.uint8), (0, 0), 4); self.back = cv2.normalize(cv2.resize(self.back, (see.W + 200, see.H + 200)), None, 20, 110, cv2.NORM_MINMAX)
-        self.shots = []; self.out = (0, 0.0, None); self.n = 0; self.img = None; self.next = 0.0; self.flip = flip; self.hand = None; self.colour = colour; self.imgs = []
+        self.shots = []; self.out = (0, 0.0, None); self.n = 0; self.img = None; self.next = 0.0; self.flip = flip; self.hand = None; self.colour = colour; self.imgs = []; self.skin = 0; self.near = 0.0
 
     def now(self):
         return self.t
@@ -152,7 +170,7 @@ class Pretend:
             b = cv2.warpAffine(self.back, M, (see.W + 200, see.H + 200))[100:100 + see.H, 100:100 + see.W]
             self.shots.append((self.t + p["cam"], see.drawn(self.pad, self.x if self.x is not None else (0, 400), self.rng, b)))
         while self.shots and self.shots[0][0] <= self.t:
-            t, img = self.shots.pop(0); self.n += 1; self.img = img; self.out = (self.n, t, see.find(img, self.colour) if self.look else None)
+            t, img = self.shots.pop(0); self.n += 1; self.img = img; self.skin = 9000 if self.hand or self.t < self.near else 900; self.out = (self.n, t, see.find(img, self.colour) if self.look else None)
 
     def tilt(self):
         return np.round(self.q / sim.STEP) * sim.STEP
@@ -305,42 +323,58 @@ def tilt_test(world, pad, delay, lean, say=print):
     return bool(good), G, found
 
 
-HOLD, GLIDE = 1.0, 1.5                  # s after the beep in which a finger may still be on the ball, then s in which it is led to the middle
+HOLD, GLIDE, SKIN = .3, 1.5, 2300       # s in which nothing is learned yet, then s in which the ball is led to the middle; more skin than this in the picture is a hand
 
 
-def go(world, pad, delay, lean, seconds, circle=0.0, say=print, tries=1):
+def go(world, pad, delay, lean, seconds, circle=0.0, say=print, tries=1, keep=None):
     """Balance, `tries` times; after a drop it waits for the ball again. -> a list of (seconds the ball stayed, kept?, rms distance from where
-    it should be (cm), the log, the ball's path, lean learned). A finger does not leave at the beep but some time after. So the ball is first
-    kept where it lies, with nothing learned from it: a held ball would teach the controller that the paddle is level."""
-    gains = replace(sim.load(), cam_delay=delay); b = Balancer(gains, lean=lean); L = Loop(world); done = []; learn = b.g["lean"].copy()
-    for n in range(tries):
-        world.speak("Put the ball in the middle and hold it." if n == 0 else "Again. Ball in the middle, hold it.")
-        wait_for_ball(world, pad, lambda t: b.tick(t[None])[0], L, say); n0 = len(L.log); path = []; seen = [0.0, None]; begin = [None]
-        k0 = b.k + 1; w = 2 * np.pi / 6; world.beep(); say("let go")          # the same controller goes on: it has learned how far the wrist hangs
+    it should be (cm), the log, the ball's path, lean learned); keep(n, one of these) after each.
+    No cue for letting go: a finger was on the ball for all of the first two tries (27 Dec 2026), and a held ball taught the controller nonsense.
+    While a hand is in the picture the arm only brakes the ball where it is and learns nothing; the clock starts when the hand has gone."""
+    gains = replace(sim.load(), cam_delay=delay); b = Balancer(gains, lean=lean); L = Loop(world); done = []; learn = b.g["lean"].copy(); w = 2 * np.pi / 6
+    look = lambda pic: next(((x, True) for x, off in [pad.place(pic[2])] if off < 9 and np.linalg.norm(x) < 10), (None, False)) if pic and pic[2] else (None, False)
+    for n in range(1, tries + 1):
+        world.speak("Put the ball in the middle, and let go when you like." if n == 1 else "Again, when you like."); say(f"try {n}: waiting for the ball")
+        at, free, k0, shown = None, 0, b.k + 1, -9.0; b.g["lean"] = learn * 0
+
+        def wait(k, t, tilt, pic):
+            nonlocal at, free, shown
+            x, ok = look(pic); age = world.now() - pic[1] if ok else 0.0
+            if pic:
+                free = free + 1 if ok and world.eye.skin < SKIN else 0
+            if ok:
+                at = x if at is None or t - shown > .4 else at + .15 * (x - at); shown = t
+                if free >= 3 and t > .5:
+                    return None
+            while b.k < k0 + k - 1:                                                          # a tick was missed: the joints were about here
+                b.k += 1; b.past[:, b.k % b.past.shape[1]] = tilt
+            return b.tick(tilt[None], None if x is None else x[None], [ok], None if at is None else (at, np.zeros(2), np.zeros(2)), age)[0]
+        t = world.now(); L.run(wait, 90)
+        if world.now() - t >= 90:
+            raise Stop("no ball came")
+        n0 = len(L.log); path = []; seen = 0.0; k0 = b.k + 1; x0 = at.copy(); say("the hand is gone")
 
         def target(t):
-            r = circle * np.clip((t - 6) / 5, 0, 1); c, s = np.cos(w * t), np.sin(w * t); u = np.clip((t - HOLD) / GLIDE, 0, 1)
-            x0 = begin[0] if begin[0] is not None else np.zeros(2); e = 1 - u * u * (3 - 2 * u); de = -6 * u * (1 - u) / GLIDE
+            r = circle * np.clip((t - 5) / 5, 0, 1); c, s = np.cos(w * t), np.sin(w * t); u = np.clip((t - HOLD) / GLIDE, 0, 1); e = 1 - u * u * (3 - 2 * u); de = -6 * u * (1 - u) / GLIDE
             return r * np.array([c, s]) + x0 * e, r * w * np.array([-s, c]) + x0 * de, -r * w * w * np.array([c, s])
 
         def decide(k, t, tilt, pic):
-            ball, age = None, 0.0
-            if pic and pic[2]:
-                x, off = pad.place(pic[2])
-                if off < 8 and np.linalg.norm(x) < 10:
-                    if t < HOLD:
-                        begin[0] = x if begin[0] is None else begin[0] + .3 * (x - begin[0]) * (np.linalg.norm(x - begin[0]) < 1)
-                    ball, age, seen[0] = x, world.now() - pic[1], t; path.append((t, *x, *target(t - delay)[0])); seen[1] = np.linalg.norm(x)
-            if t - seen[0] > .7:
+            nonlocal seen
+            x, ok = look(pic); age = 0.0
+            if ok:
+                age, seen = world.now() - pic[1], t; path.append((t, *x, *target(t - delay)[0], world.eye.skin))
+            if t - seen > .7:
                 return None
-            while b.k < k0 + k - 1:                                                          # a tick was missed: the joints were about here
+            while b.k < k0 + k - 1:
                 b.k += 1; b.past[:, b.k % b.past.shape[1]] = tilt
             b.g["lean"] = learn * (t > HOLD)
-            return b.tick(tilt[None], None if ball is None else ball[None], [ball is not None], target(t), age)[0]
-        L.run(decide, seconds); p = np.array(path); stayed = seen[0]; kept = stayed > seconds - .8; world.beep("Glass" if kept else "Basso"); steady = p[p[:, 0] > 4] if len(p) else p
-        rms = float(np.sqrt(((steady[:, 1:3] - steady[:, 3:5]) ** 2).sum(1).mean())) if len(steady) else float("nan"); late = np.diff(p[:, 0]) if len(p) > 1 else np.zeros(1)
-        say(f"try {n + 1}: {'KEPT' if kept else 'dropped'} after {stayed:.1f} s; {rms:.2f} cm (rms) from its place after the first 4 s; lean learned {b.b[0].round(2)} deg; {1 / max(np.median(late), 1e-3):.0f} pictures/s; late ticks {L.slow}")
-        world.speak(f"Kept, {seconds:.0f} seconds." if kept else f"Dropped after {stayed:.0f} seconds."); done.append((stayed, kept, rms, np.array(L.log[n0:]), p, b.b[0].copy()))
+            return b.tick(tilt[None], None if x is None else x[None], [ok], target(t), age)[0]
+        L.run(decide, seconds); p = np.array(path).reshape(-1, 6); stayed = seen; kept = stayed > seconds - .8; steady = p[p[:, 0] > 3]
+        rms = float(np.sqrt(((steady[:, 1:3] - steady[:, 3:5]) ** 2).sum(1).mean())) if len(steady) else float("nan"); touched = float((p[:, 5] > SKIN).mean()) if len(p) else 0.0
+        say(f"try {n}: {'KEPT' if kept else 'dropped'} after {stayed:.1f} s; {rms:.2f} cm (rms) from its place after the first 3 s; lean learned {b.b[0].round(2)} deg; a hand in {touched:.0%} of the pictures; {1 / max(np.median(np.diff(p[:, 0])), 1e-3) if len(p) > 1 else 0:.0f} pictures/s; late ticks {L.slow}")
+        world.speak(f"Kept for {seconds:.0f} seconds." if kept else f"Dropped after {stayed:.0f} seconds."); done.append((stayed, kept, rms, np.array(L.log[n0:]), p, b.b[0].copy()))
+        if keep:
+            keep(n, done[-1])
         if stayed < 6:                                                                       # too short to have learned the lean
             b.b[:] = lean
         else:
@@ -348,8 +382,26 @@ def go(world, pad, delay, lean, seconds, circle=0.0, say=print, tries=1):
     return done
 
 
+def look(world_free=True):
+    """One picture of the empty paddle: where it lies now and how it leans. The arm is not touched. Needs shape.json (this paddle's outline, and
+    one pose whose lean a rolling ball has measured)."""
+    d = json.loads((HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); e = see.Eye(); e.start(); time.sleep(1.5); img, skin = e.img.copy(), e.skin; e.stop(); c = see.outline(img)
+    if c is None or skin > SKIN:
+        raise Stop("the paddle is not free to be seen: ball and hands away")
+    x, off = sh.fit(c, d["pose"]); pad, ref = sh.paddle(x), sh.paddle(d["pose"]); more = see.lean_change(ref, pad); return pad, np.array(d["lean"]) + more, off, x
+
+
 def main():
     a = sys.argv[1:]; cmd = a[0] if a else ""; opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
+    if cmd == "look":
+        try:
+            pad, lean, off, x = look()
+        except Stop as e:
+            sys.exit(f"stopped: {e}")
+        print(f"outline fits to {off:.2f} px; pose {x.round(1)}; the paddle leans {lean[0]:+.1f} deg forward, {lean[1]:+.1f} deg to the left (good to about 1 deg)"); fine = off < .8 and np.abs(lean).max() < 4.5
+        if fine:
+            pad.save(facts=dict(made_from="outline")); facts(lean=lean.round(2).tolist())
+        print("saved" if fine else "NOT saved: too much lean, or the outline does not fit"); sys.exit(0 if fine else 1)
     if cmd not in ("measure", "calibrate", "tilt", "go"):
         sys.exit(__doc__)
     pretend = "--pretend" in a
@@ -375,9 +427,10 @@ def main():
         elif cmd == "tilt":
             ok, G, found = tilt_test(world, pad, d["cam_delay"], lean); facts(tilt_ok=ok, acts=G.round(3).tolist(), **(dict(lean=found.round(2).tolist()) if ok else {})); print("GOOD: ready for `go`" if ok else "NOT AS EXPECTED: do not balance yet")
         else:
-            for n, (stayed, kept, rms, log, path, learned) in enumerate(go(world, pad, d["cam_delay"], lean, opt("--seconds", 60.0), opt("--circle", 0.0), tries=opt("--tries", 1)), 1):
-                np.savez(folder / f"log{n}.npz", log=log, path=path)
+            def keep(n, one):                                    # at once: a stop in try 3 lost the logs of tries 1 and 2
+                stayed, kept, rms, log, path, learned = one; np.savez(folder / f"log{n}.npz", log=log, path=path)
                 (folder / f"result{n}.json").write_text(json.dumps(dict(stayed_s=round(stayed, 2), kept=bool(kept), rms_cm=round(rms, 3), asked_s=opt("--seconds", 60.0), circle=opt("--circle", 0.0), lean=learned.round(3).tolist(), gains=vars(sim.load()), cam_delay=d["cam_delay"]), indent=1))
+            go(world, pad, d["cam_delay"], lean, opt("--seconds", 60.0), opt("--circle", 0.0), tries=opt("--tries", 1), keep=keep)
         print("written to", folder)
     except (Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
         print(f"\nstopped: {e or 'by hand'}. " + ("The paddle goes level and the arm holds." if world else "The arm holds where it is.")); sys.exit(1)

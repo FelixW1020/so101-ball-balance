@@ -1,0 +1,19 @@
+{
+ "f": 314.7,
+ "a": 8.0,
+ "b": 6.63,
+ "e": 4.97,
+ "pose": [
+  20.546,
+  -2.559,
+  4.922,
+  -2.21,
+  16.684,
+  -8.342
+ ],
+ "lean": [
+  0.4,
+  2.2
+ ],
+ "from_": "27 Dec 2026: outline and ball fitted together; lean from round 1 of the tilt test, pose from the pictures just after it"
+}
