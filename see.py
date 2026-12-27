@@ -40,13 +40,13 @@ def index_of(name: str) -> int:
     sys.exit(f"camera {name} is not connected (found: {[n for _, n in ids]})")
 
 
-def mask(img, colour="orange"):
+def mask(img, colour="orange", dark=False):
     """Where the ball's colour is. Under the ring light the camera shows the orange ball pale and its top burnt out white (measured 27 Dec
     2026: hue 3-25, saturation 0-140, brightness over 240); the red rubber stays at hue -5 to -2, saturation over 100."""
     lo, hi = COLOURS[colour] if isinstance(colour, str) else colour
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array(lo), np.array(hi))
-    if colour == "orange":
-        m |= cv2.inRange(hsv, np.array((1, 0, 228)), np.array((30, 175, 255))) | cv2.inRange(hsv, np.array((0, 0, 228)), np.array((179, 60, 255)))
+    if colour == "orange":                                               # dark: from 150 on, as in the shadow of a hand
+        m |= cv2.inRange(hsv, np.array((2, 60, 150) if dark else (1, 0, 228)), np.array((28, 215, 255) if dark else (30, 175, 255))) | cv2.inRange(hsv, np.array((0, 0, 228)), np.array((179, 60, 255)))
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
@@ -77,14 +77,14 @@ def ring(c, m, tries=150):
 
 def rubber(img):
     """Where the paddle's red rubber is, or None when the paddle in the picture is not red."""
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array((170, 75, 150)), np.array((179, 255, 255)))
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array((170, 75, 90)), np.array((179, 255, 255)))
     return m if cv2.countNonZero(m) > 3000 else None
 
 
-def find(img, colour="orange", near=None):
+def find(img, colour="orange", near=None, dark=False):
     """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
     On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not."""
-    m = mask(img, colour); red = rubber(img); best = None
+    m = mask(img, colour, dark); red = rubber(img); best = None
     low = np.flatnonzero((red > 0).sum(1) > 60).max(initial=0) if red is not None else H          # the row where the rubber ends, towards the hand
     for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
         if len(c) < 30:
@@ -105,6 +105,8 @@ def find(img, colour="orange", near=None):
         score = o[2] if near is None else -np.hypot(o[0] - near[0], o[1] - near[1]) - 2 * abs(o[2] - near[2])
         if best is None or score > best[0]:
             best = (score, o)
+    if best is None and colour == "orange" and not dark:
+        return find(img, colour, near, True)
     return best and best[1]
 
 
