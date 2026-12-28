@@ -2,6 +2,7 @@
 
     source ~/so101/config.sh
     $PY feel.py --i-may-move-the-arm [--minutes 3] [--soft 1.0]      # --soft .7 gentler, 1.3 sharper. Ctrl-C at any time: level, holding
+    $PY feel.py --i-may-move-the-arm --show [circle,eight] [--size .8]      # rolls the ball along figures (show.py) once it has lain steady for 6 s; a hand near it: back to the middle
 
 Small, calm tilts: a quick one lifts the paddle, whose middle is 22 cm out from the wrist, and throws the ball. A ball still in the hand, over the
 paddle, is left alone; from the moment it lies on the red it is steered, hand or no hand: the first version waited for the hand to be gone, and by then the ball had rolled off
@@ -24,19 +25,22 @@ import numpy as np
 sys.dont_write_bytecode = True
 import balance as B  # noqa: E402
 import see  # noqa: E402
+import show as show_  # noqa: E402
 import sim  # noqa: E402
 from control import Balancer  # noqa: E402
 
 CALM = dict(spring=2.9, damp=.73, see=14.5, lean=1.9, lead=.04, part=.08, rest=1.4, max_push=6.5, max_rate=50.0, carry=11.0)      # tuned on the joints as they answered on 27 Dec 2026, 18:57 (they overshoot), with a hand carrying the ball in
 SETTLED = dict(spring=2.2, damp=.9, see=9.0, lean=.8)      # from 3 to 5 s after the ball came it changes over to these: the lean is known by then, and quicker steering only answers the camera's noise
+STEADY, WAITS = 6.0, 1.8                 # --show: s alone on the paddle before the first figure; cm behind the target from which the figure waits for the ball
 NEAR_HAND = 2.0                          # deg: the most it pushes the ball while a hand is in the picture. What it has learned of the lean comes on top
 DRIFT, STEEP, LIES = 5.0, 24.0, .6                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level (only a last stop: max_push is the limit, counted from the lean, which was 12 deg on 27 Dec 2026 and left no room under 19); cm over the red under which the ball lies on it
 
 
-def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, notes=None):
+def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, notes=None, show=None):
     """-> a list of how long the ball stayed each time with no hand in the picture, s"""
     g = replace(sim.load(), **CALM); first = np.array(lean, float); b = Balancer(replace(g, spring=g.spring * soft, cam_delay=delay, max_lean=99.0, max_tilt=STEEP), lean=first); learn = b.g["lean"].copy(); came = None
     L = loop or B.Loop(world, STEEP); last = deque(maxlen=4); stays = []; seen = since = None; clear = low = 0
+    clock = much = before = 0.0; calm = None; figure = None; err = 0.0; aim = (np.zeros(2),) * 3
 
     def over():
         nonlocal since
@@ -45,7 +49,7 @@ def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, 
         since = None
 
     def decide(k, t, tilt, pic):
-        nonlocal seen, since, clear, low, learn, came
+        nonlocal seen, since, clear, low, learn, came, clock, much, before, calm, figure, err, aim
         came = None if seen is None or t - seen > .4 else t if came is None else came
         for key, later in SETTLED.items():                                                    # `learn` is the rate of learning the lean; the pictures below switch it on and off
             now = np.full((1, 1), (CALM[key] + (later - CALM[key]) * np.clip((t - came - 3) / 2 if came is not None else 0, 0, 1)) * (soft if key == "spring" else 1))
@@ -69,12 +73,21 @@ def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, 
                 if clear == 0:
                     over()
             if notes is not None:
-                notes.append((t, world.eye.skin, *b.b[0], *(x if ok else (np.nan, np.nan))))
+                notes.append((t, world.eye.skin, *b.b[0], *(x if ok else (np.nan, np.nan)), *aim[0], much))
+        if show:                                                                            # the middle of the paddle is not the target any more, but a point that wanders
+            dt, before = t - before, t; calm = None if came is None or clear < 3 else t if calm is None else calm; on = calm is not None and t - calm > STEADY
+            much = float(np.clip(much + (dt if on else -dt) / 1.5, 0, 1)); clock = 0.0 if much == 0 else clock
+            if ok:
+                err = np.linalg.norm(x - aim[0])
+            rate = float(np.clip(1 - (err - WAITS) / 1.5, 0, 1)) if on else 0.0; clock += dt * rate                                                  # a ball that falls behind is waited for
+            q, dq, ddq = show.target(clock); h = much * much * (3 - 2 * much); aim = (h * q, h * rate * dq, h * rate ** 2 * ddq)
+            if on and (name := show.name(clock)) != figure:
+                figure = name; name and say(f"{t:.0f} s: {name}")
         if seen is not None and t - seen > .4:
             over()
         while b.k < k - 1:                                                                  # a tick was missed: the joints were about here
             b.k += 1; b.past[:, b.k % b.past.shape[1]] = tilt
-        out = b.tick(tilt[None], None if x is None else x[None], [ok], None, age)[0]; b.b = np.clip(b.b, first - DRIFT, first + DRIFT); return out
+        out = b.tick(tilt[None], None if x is None else x[None], [ok], aim if show else None, age)[0]; b.b = np.clip(b.b, first - DRIFT, first + DRIFT); return out
     L.run(decide, seconds); over(); return stays
 
 
@@ -119,12 +132,16 @@ def main():
     if "--i-may-move-the-arm" not in a:
         sys.exit(__doc__)
     soft, minutes = float(np.clip(opt("--soft", 1.0), .4, 1.6)), min(opt("--minutes", 3.0), 10.0)
+    names = a[a.index("--show") + 1] if "--show" in a and len(a) > a.index("--show") + 1 and not a[a.index("--show") + 1].startswith("--") else ",".join(show_.FIGURES)
+    if bad := set(names.split(",")) - set(show_.FIGURES):
+        sys.exit(f"no such figure: {', '.join(bad)}. There are: {', '.join(show_.FIGURES)}")
+    figures = show_.Show(names.split(","), float(np.clip(opt("--size", 1.0), .3, 1.3))) if "--show" in a else None
     for sig in (signal.SIGINT, signal.SIGTERM):              # started in the background, Python would not hear a Ctrl-C
         signal.signal(sig, signal.default_int_handler)
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_feel"; folder.mkdir(parents=True); world = L = None; notes = []
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = glance(world); world.eye.box = pad.box(); L = B.Loop(world, STEEP)
-        world.speak("Ready. Put the ball on."); stays = feel(world, pad, lean, 60 * minutes, soft, B.facts()["cam_delay"], loop=L, notes=notes)
+        world.speak("Ready. Put the ball on."); stays = feel(world, pad, lean, 60 * minutes, soft, B.facts()["cam_delay"], loop=L, notes=notes, show=figures)
         print(f"{len(stays)} times on the paddle, longest {max(stays, default=0):.1f} s")
     except (B.Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
         print(f"\nstopped: {e or 'by hand'}. " + ("The paddle goes level and the arm holds." if world else "The arm holds where it is."))

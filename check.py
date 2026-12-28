@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 again faults bus; do $PY check.py $p & done; wait      # nineteen independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 show1 show2 show3 again faults bus; do $PY check.py $p & done; wait      # twenty-two independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -179,6 +179,35 @@ def minute(seed, wrong):
     must(f"one ball, a whole minute, the paddle droops 2 deg more, lean guessed {wrong} deg wrong", st["falls"] == 0 and swing < 8, f"{st['falls']} falls; from 9 s on: swing {swing:.1f} deg, ball within {np.percentile(np.linalg.norm(Q[:, 2:], axis=1), 95):.1f} cm")
 
 
+def figures(names, seed, most, flick=0.0):
+    """The ball put on once, then rolled along the figures of show.py. flick: cm/s, a push from the side in the middle of the first one."""
+    import feel as F, show
+    w = B.Pretend("orange", None, seed=seed, **B.SPRUNG); put, st = w.step, dict(falls=0, hand=1e9, flick=14.0 if flick else 1e9); start = w.p["lean"].copy(); notes = []; s = show.Show(names)
+
+    def step(dt):
+        if w.t > 2.5 and st["hand"] == 1e9:
+            w.hand = lambda t: np.zeros(2); st["hand"] = w.t + 1
+        if w.hand and w.t > st["hand"]:
+            w.hand = None; w.near = w.t + .5
+        if w.t > st["flick"] and w.x is not None:
+            w.v = w.v + np.array([0, flick]); st["flick"] = 1e9
+        had = w.x is not None; put(dt); st["falls"] += had and w.x is None
+    w.step = step; F.feel(w, w.pad, start + np.array([.7, -.7]), min(12 + s.long * 1.15, 50), say=quiet, notes=notes, show=s); N = np.array(notes); on = (N[:, 8] == 1) & ~np.isnan(N[:, 4]); e = np.linalg.norm(N[on, 4:6] - N[on, 6:8], axis=1) if on.any() else np.array([9.0])
+    must(f"rolls along: {', '.join(names)}" + (f", flicked at {flick:.0f} cm/s" if flick else ""), st["falls"] == 0 and np.median(e) < most and on.sum() > 200, f"{st['falls']} falls; {np.median(e):.1f} cm from where it should be, 95 % under {np.percentile(e, 95):.1f}; went out to {np.linalg.norm(N[on, 4:6], axis=1).max():.1f} cm")
+
+
+def show1():
+    figures(["circle", "eight"], 1, 1.2)
+
+
+def show2():
+    figures(["corners", "back"], 2, 1.2)
+
+
+def show3():
+    figures(["circle"], 3, 1.5, flick=20.0)
+
+
 def minute1():
     minute(1, 1.0)
 
@@ -305,6 +334,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "show1", "show2", "show3", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))
