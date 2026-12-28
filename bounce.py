@@ -73,7 +73,7 @@ class Wrist:
 
 class Bouncer:
     def __init__(self, pad, lean, height=6.0, e0=.80, cam_delay=.046, margin=.012, tilt_only=False, strokes=None, still=1, lean_sd=1.5, soft=1.0, max_tilt=5.0,
-                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False, room=6.0, servo=False, plan=None, grow=9.0, dull=0.0, early=0, sway=None, start="still"):
+                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False, room=6.0, servo=False, plan=None, grow=9.0, dull=0.0, early=0, sway=None, start="still", sight=None):
         """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. room: deg the learned lean may move away from it. dull: the paddle gives back less of a faster ball: bounciness = e0 - dull * (speed - 100 cm/s). grow: a stroke has at most this many times the speed that keeps the ball at its present height: low hops leave the wrist too little time for more. sway: the hand's sway that no encoder sees (wrist_model.Hand). servo="rhythm": hand, wrist and ball planned together every tick (rhythm.py); start: "still" the paddle waits still, "swing" or "beat" it swings already when the ball comes. servo: plan the strokes on the wrist model (swing.py), which knows how quickly the motor can speed up. strokes: how many active hits, then settle (None: go on).
         still: first hits with a still paddle, tilt only.
         margin: s added to the camera's delay: on the pretend arm a camera 15 ms later than believed costs a fifth of the balls, one 15 ms earlier none. soft: under 1 = gentler strokes and tilts. max_tilt: deg spent on steering. grip: how much of its
@@ -83,6 +83,8 @@ class Bouncer:
         self.height, self.e0, self.delay, self.delay0, self.tilt_only, self.strokes, self.still = height, e0, cam_delay + margin, cam_delay + margin, tilt_only, strokes, still
         self.soft, self.max_tilt, self.a, self.dome, self.reach, self.ease, self.ahead, self.part, self.learn, self.freeze = soft, max_tilt, grip, dome * D, reach, ease, lead, part, learn, freeze
         self.servo, self.swing, self.side, self.aimed, self.early, self.dull, self.grow, self.how = servo, None, None, None, early, dull, grow, plan or {}; self.trust, self.room = trust, room * D; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
+        for k, v in (sight or {}).items():
+            assert hasattr(type(self), k), k; setattr(self, k, v)
         self.e00 = e0; self.start, self.beat, self.calm, self.landing, self.shift, self.off_beat = start, None, 0.0, None, 0.0, None; self.sway, self.held_by = sway, None; self.joints = (flex, roll); self.sum = [0.0, 0.0] if servo else [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
@@ -125,6 +127,10 @@ class Bouncer:
         return self.phase == "settle" and not self.steer
     steer = False
     keep = .75                           # so much of what a ball taught about the lean is kept for the next (never more than `room` from what was measured)
+    # what a picture and a hit are worth; `--way` brings better numbers (juggle.WAYS), read from 20 real balls of 28 Dec 2026
+    mid, row, wide, rs, hs = 0.0, 0.0, 0.0, 0.0, 0.0      # a falling ball is a streak: so much of the way from the finder's circle to the streak's middle; ms by which each row of the picture is later than the one above; so much of the way to its half width; the ball looks so much larger, heights so much smaller than they are
+    rx, ry, rz = None, None, None                            # cm2, how far a picture may be off, lengthwise, sideways, up; None: from `blur`
+    qx, qzv, qz0, zoff = .5, .03, 1.5, 0.0                    # how far a hit may be off: deg of tilt, share of the speed, cm/s; cm the ball touches earlier than thought
     drop, top = 20.0, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
     blind = .40                          # s: the swinging paddle knows the ball well enough to go on for a whole hop without seeing it
 
@@ -148,7 +154,7 @@ class Bouncer:
 
     def plate(self, q, x, y, lean):
         """height of the ball's middle when it lies at x, y; the tilts there, rad"""
-        f, r = q; P, R = f * D + lean[0] + self.dome * x, r * D + lean[1] + self.dome * y; return -self.reach * (f - self.f0) * D - x * P - y * R, P, R
+        f, r = q; P, R = f * D + lean[0] + self.dome * x, r * D + lean[1] + self.dome * y; return self.zoff - self.reach * (f - self.f0) * D - x * P - y * R, P, R
 
     # -- the ball. A state is [x, y, z, Cx, Cy, Cz, time]; x = [place, speed, spin, lean], z = [place, speed, bounciness, camera later than thought (s)], C: how sure (only along pictures)
     def fly(self, s, dt):
@@ -163,8 +169,8 @@ class Bouncer:
         for v, tilt in ((x, P), (y, R)):                      # v[3] is already in the tilt
             new.append([v[0], (1 - a) * v[1] + a * v[2] + k * tilt, 1.5 * a * v[1] + (1 - 1.5 * a) * v[2] + m * tilt, v[3]])
         if X is not None:
-            M = np.array([[1, 0, 0, 0], [k * self.dome, 1 - a, a, k], [m * self.dome, 1.5 * a, 1 - 1.5 * a, m], [0, 0, 0, 1.0]]); q_ = np.diag([0, (k * .5 * D + .5) ** 2, (m * .5 * D + 1) ** 2, 0]); X, Y = M @ X @ M.T + q_, M @ Y @ M.T + q_
-            M = np.array([[1, 0, 0, 0], [0, -e + self.dull * vr, vr, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]); Z = M @ Z @ M.T + np.diag([.01, (vr * .03 + 1.5) ** 2, 0, 0])
+            M = np.array([[1, 0, 0, 0], [k * self.dome, 1 - a, a, k], [m * self.dome, 1.5 * a, 1 - 1.5 * a, m], [0, 0, 0, 1.0]]); q_ = np.diag([0, (k * self.qx * D + .5) ** 2, (m * self.qx * D + 1) ** 2, 0]); X, Y = M @ X @ M.T + q_, M @ Y @ M.T + q_
+            M = np.array([[1, 0, 0, 0], [0, -e + self.dull * vr, vr, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]); Z = M @ Z @ M.T + np.diag([.01, (vr * self.qzv + self.qz0) ** 2, 0, 0])
         return [new[0], new[1], [h, w + e * vr, *z[2:]], X, Y, Z, t]
 
     def on(self, s, to):
@@ -192,11 +198,18 @@ class Bouncer:
 
     def spot(self, u, v, r):
         """picture -> along, left, above the paddle (its own directions)"""
-        far = self.f * BALL / max(r, 1e-3); p = (u - W / 2) / self.f * far - self.o[0], (v - H / 2) / self.f * far - self.o[1], far - self.o[2]; return [sum(a * b for a, b in zip(p, d)) for d in (self.fw, self.lf, self.up)]
+        far = self.f * BALL / max(r * (1 - self.rs), 1e-3); p = (u - W / 2) / self.f * far - self.o[0], (v - H / 2) / self.f * far - self.o[1], far - self.o[2]; return [k * sum(a * b for a, b in zip(p, d)) for d, k in ((self.fw, 1.0), (self.lf, 1.0), (self.up, 1.0 + self.hs))]
 
-    def look(self, t, u, v, r):
-        """-> time taken, place in the room"""
-        t -= self.delay; f, ro = self.was(t); a, b, h = self.spot(u, v, r); P, R = f * D + self.believed[0], ro * D + self.believed[1]
+    def middle(self, v, r, top=None, low=None, across=None):
+        """the finder's circle -> the ball's middle and radius with the streak it draws, and whether the whole streak was seen"""
+        if across is None or not (top > 2 and low < 228 and 1.6 * r < across < 2.5 * r and .8 * across < low - top < 2.3 * across):
+            return v, r, False
+        return v + self.mid * ((top + low) / 2 - v), r + self.wide * (across / 2 - r), True
+
+    def look(self, t, u, v, r, top=None, low=None, across=None):
+        """-> time taken, place in the room. top, low, across: the streak in the picture (see.streak), if it was measured"""
+        v, r, _ = self.middle(v, r, top, low, across)
+        t += self.row * 1e-3 * (v - 90) - self.delay; f, ro = self.was(t); a, b, h = self.spot(u, v, r); P, R = f * D + self.believed[0], ro * D + self.believed[1]
         return t, a + h * P, b + h * R, h - self.reach * (f - self.f0) * D - a * P - b * R
 
     def falls(self):
@@ -266,7 +279,7 @@ class Bouncer:
         if self.done:                                         # a ball still in a hand stops at the paddle; only one that flies is where the bounce puts it, and not where it was
             self.proof += abs(off) < 1.2 and abs(z - self.held) > 1.0
         self.held = z; self.lost = 0; out = []
-        for v, C, m, r, late in ((s[0], X, x, .12 * self.blur, 0.0), (s[1], Y, y, .01 * self.blur, 0.0), (s[2], Z, z, .032 * self.blur, -s[2][1])):       # a camera later than thought shows a falling ball too high, a rising one too low
+        for v, C, m, r, late in ((s[0], X, x, self.rx or .12 * self.blur, 0.0), (s[1], Y, y, self.ry or .01 * self.blur, 0.0), (s[2], Z, z, self.rz or .032 * self.blur, -s[2][1])):       # a camera later than thought shows a falling ball too high, a rising one too low
             c = C[:, 0] + late * C[:, 3]; k = c / (c[0] + late * c[3] + r); d = m - v[0]; self.odd += .12 * (d * d / (c[0] + late * c[3] + 2 * r) - self.odd); out.append([a + float(g) * d for a, g in zip(v, k)]); C -= np.outer(k, c)
         z_ = out[2]; z_[2] = min(max(z_[2], .55), .95); self.seen = t; new = min(max(self.delay + z_[3], self.delay0 - .03), self.delay0 + .03); self.delay, z_[3] = new, 0.0
         for i in (0, 1):

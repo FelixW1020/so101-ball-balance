@@ -1,6 +1,7 @@
 """Drops balls on a pretend paddle and lets bounce.Bouncer play. The arm, ball and camera here are written apart from the class. Nothing touches hardware.
     $PY try_bounce.py CASE [height] [runs] [seconds] [first seed] [key=value for Bouncer ...]      CASE: normal, worse, whole, off3, worsewhole or a name in ONE"""
 import json
+from pathlib import Path
 import math
 import sys
 import time
@@ -30,6 +31,9 @@ CASES.update({f"now{a}": CASES["now"] | dict(drop=(a, b)) for a, b in ((10, 14),
 CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
 CASES.update({f"{n}_film": CASES[n] | dict(hand="film") for n in ("now", "now10", "now17", "nowdull", "nowkick", "nowwild")})
 # the round of 28 Dec 2026, 12:03 (26 bounces) put through the program again: every picture was twice as far from what was expected as in `film`
+FOUND = json.loads((Path(__file__).parent / "finder.json").read_text()) if (Path(__file__).parent / "finder.json").exists() else [[0, None, None, None]]; SPEEDS = np.array([f[0] for f in FOUND]); ROWS = .057e-3
+CASES.update(seen=CASES["film"] | dict(streak=True, cam=.009, size=.06, px=2.5, kick=1.3, e=(.70, .82), e_sc=.05))      # with the camera's real flaws: what the program did not know on 28 Dec 2026
+CASES.update(sharp=CASES["seen"] | dict(streak=False, px=1.0, size=.03))      # with the shutter open for 5 ms instead of 14: no streaks
 CASES.update(real=CASES["film"] | dict(size=.08, px=2.8, kick=2 * CASES["film"].get("kick", .4), e=(.70, .80), e_sc=.06))
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
@@ -70,7 +74,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
         f = kw["plan"]["f"]; hand += 2.2; fall = math.sqrt(2 * X[2] / G)
         if beat:
             off_ = (beat[0] + beat[1] * float(g.normal())) / 360; hand = (round((hand + fall) * f) + off_) / f - fall
-    dt = .001; t = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
+    dt = .001; t = 0.0; past3 = []; lasthit = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
     lev_ = 22 * c.get("lever", 0.0) * D      # the sway lifts the paddle more (or less) than the same turn of the wrist would: -.08 to 0 measured in the phone's film
     zp = lambda x, y: -22.035 * (q[0] - f0) * D - lev_ * (q[0] - sens[0]) - 8 * dyn * D - x * (q[0] + lean[0] + c["dome"] * x + creep * t + dyn) * D - y * (q[1] + lean[1] + c["dome"] * y) * D
     i = -1; begun = hand; over = None
@@ -117,7 +121,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
         else:
             X += V * dt; V[2] -= G * dt; h = zp(X[0], X[1])
             if X[2] < h:
-                hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - dull * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
+                lasthit = t; hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - dull * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
                 th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3
                 tops.append(V[2] ** 2 / 2 / G); near.append((t, X[0], X[1])); hitw.append((w0, *(th / D)))
                 if b.next and trace is None and hits > 2:
@@ -131,11 +135,25 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
         if t >= nextpic:
             nextpic += 1 / 30; Ph, R = (q[0] + lean[0]) * D, (q[1] + lean[1]) * D; z0 = X[2] + 22.035 * (q[0] - f0) * D + lev_ * (q[0] - sens[0]); hh = z0 + X[0] * Ph + X[1] * R; C = O + FW * (X[0] - z0 * Ph) + LF * (X[1] - z0 * R) + UP * hh
             uu, vv, rr = 320 + true.f * C[0] / C[2], 180 + true.f * C[1] / C[2], true.f * 2 / C[2]; ok = g.random() > c["lost"] and vv > rr * c["need"] and rr < 60; blur = abs(V[2]) * .004 * true.f / 15
-            pics.append((t + late, None if not ok else (uu + g.normal(0, c["px"]), vv + g.normal(0, c["px"] + .1 * blur), rr * bias * (1 + g.normal(0, c["size"])))))
+            if c.get("streak"):                                          # as the wrist camera really sees it: rows read one after the other, a falling ball drawn as a streak, the finder's circle not in its middle (finder.json: its errors in the two ball rounds of 28 Dec 2026, by the ball's speed)
+                up = V[2] - w0; vv += -up * true.f / C[2] * ROWS * (vv - 90); i0 = int(np.searchsorted(SPEEDS, up)); _, miss, wide_, high = FOUND[min(max(i0 + int(g.integers(-12, 13)), 0), len(FOUND) - 1)]; size = 1 + g.normal(0, c["size"]); mid = vv + g.normal(0, c["px"]); half = rr * bias * size * .885; r_ = half / (wide_ or .93 + g.normal(0, .04)); uu += g.normal(0, .8)
+                if miss is None:
+                    miss = (FOUND[int(g.integers(0, len(FOUND)))][1] or 0.0) if up < -50 else 0.0; more = ()
+                else:
+                    a_ = 2 * half; more = (mid - high * a_ / 2, mid + high * a_ / 2, a_)
+                pics.append((t + late, (uu, mid + miss, r_, *more) if ok else None))
+            else:
+                pics.append((t + late, None if not ok else (uu + g.normal(0, c["px"]), vv + g.normal(0, c["px"] + .1 * blur), rr * bias * (1 + g.normal(0, c["size"])))))
         if i % every == 0:
             pic = None
             while pics and pics[0][0] <= t:
                 p = pics.pop(0); pic = p[1] and (p[0], *map(float, p[1]))
+            if c.get("watch") is not None:                              # how far off is the estimate at the time it is for
+                past3.append((t, *X, *V, hits, lasthit))
+                if b.ball is not None and b.ball[6] > past3[0][0] and b.phase in ("join", "bounce"):
+                    k_ = min(range(max(len(past3) - 14, 0), len(past3)), key=lambda j: abs(past3[j][0] - b.ball[6])); p_ = past3[k_]; d_ = b.ball[6] - p_[0]; B_ = b.ball
+                    if p_[7] == b.done and abs(d_) < .02:
+                        c["watch"].append((b.ball[6] - p_[8], p_[7], B_[0][0] - p_[1] - p_[4] * d_, B_[0][1] - p_[4], B_[1][0] - p_[2] - p_[5] * d_, B_[1][1] - p_[5], B_[2][0] - p_[3] - p_[6] * d_ + G * d_ * d_ / 2, B_[2][1] - p_[6] + G * d_, B_[2][2] - e0))
             enc = [round(k / .0879) * .0879 for k in (sens if H else q)]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, *go))
             assert i == 0 or all(abs(x - y) <= BB.STEP + .1 for x, y in zip(go, lastu)); lastu = go
             if trace is not None:

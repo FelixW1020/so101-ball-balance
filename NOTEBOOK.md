@@ -456,6 +456,21 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - Not the reason either: when the balls were let go (28 to 128 ms from the nearest swing; simulated with that scatter still 53 to 64 %), and the forecast errors (the same as at 12:03 or a little smaller).
 - Open: the ball rises .4 cm higher after a hit than expected, on both rounds. 9 of the 12 balls that left went over the far edge, 1 over the near one; simulated 2 to 1, so too few to be sure.
 
+## 28 Dec 2026, 14:30: why so few balls reach 10, and a shorter shutter (arm folded)
+
+- **The steering is good enough, the eye is not.** In a simulation with the camera's real flaws the program of 13:37 makes 10 in a row with 32 to 43 % of the balls, as on the arm (7 of 20). Told exactly where the ball is, the same steering makes it with 83 to 86 %. Told so 100 ms late, still 71 %. Tuning the plan further brings nothing.
+- **What is wrong with the pictures**, read from the 20 real balls of today: a falling ball is drawn as a streak up to twice as long as wide, and the circle the finder puts there is off by up to 13 px, give or take 15. The pictures are 9 ms later than believed. The rows are read one after the other. The size is off by 10 %.
+- Corrected in the program (`juggle.SIGHT`, `see.streak`). Both recorded rounds put through it again: the score of how badly the next picture is foretold falls from 3582 to 2777. Simulated: about 50 % instead of 32 to 43.
+- **The cause of the streaks:** left to itself the camera keeps its shutter open for 13 ms (11.6 to 15.1, from the length of 324 streaks; the camera says 15.7). It cannot take more than 30 pictures a second, but the shutter can be set: `exposure.py`, over USB. At 3 to 8 ms it still gives 30 a second. Simulated with sharp pictures: 57 to 64 %, also with a delay 5 ms or a size 4 % wrong.
+- New step `juggle.py expose`: a ball held still is seen with six settings, and the shortest one that finds it as well as automatic is kept for `go`. Not yet tried with a ball. The camera goes back to automatic at the end of every round.
+- **Tried and dropped:**
+  - One large estimate of everything at once (12, then 17 numbers, hits included). Simulated it halved the error of the speed upwards, on the real rounds it foretold worse (3080 to 3190 against 2777), also after fitting. With sharp pictures it is no better than the simple one (61 against 60 %).
+  - The room camera as a second eye. It sees forward and back directly, but its ball is 6 to 8 px off up and down against the wrist camera, and its clock was never written down. From now on it is (`scene` in the log).
+  - Measuring the streak where its colour has fallen to half. It looked right in the 15 worst pictures and was worse over all of them (11 to 21 px from a free flight, the circle 5 to 7).
+  - "The paddle leans further than thought" and "the ball feels only half of the tilt": both came from rough fits.
+- Open: the paddle's roll follows the encoder by about 85 %. Small, not built in. Each hit turns the ball by about 1.2 deg at random; that cannot be computed away.
+- None of this has been on the arm. The simulated shares were too high twice today.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

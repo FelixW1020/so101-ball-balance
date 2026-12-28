@@ -40,6 +40,7 @@ $PY rig.py grip --i-may-move-the-arm            # with the handle held in place:
 $PY feel.py --i-may-move-the-arm --minutes 2    # unfolds, looks at the empty paddle, says when to put the ball on, balances
 $PY feel.py --i-may-move-the-arm --show         # in progress: rolls the ball along figures once it has lain steady for 6 s
 $PY juggle.py air --way beat --seconds 25 --stiff 64 --i-may-move-the-arm    # bouncing, first without a ball: does the hand move as believed? Reads it from the film
+$PY juggle.py expose --i-may-move-the-arm     # hold the ball still above the paddle for 15 s: how short may the camera's shutter be? `go` uses what it chose
 $PY juggle.py go --way beat --stiff 64 --i-may-move-the-arm     # then with it: wait for the bell, let go 9 cm up on a high tick
 $PY rig.py status                               # joints and temperatures
 $PY rig.py rest --i-may-move-the-arm            # folds the arm, paddle stays in the jaws
@@ -66,6 +67,7 @@ Fold the arm between rounds: holding the paddle heats the elbow, and nothing wat
 - `beat.py`: ticks that say when to let go of the ball. `hand.py`: reads from the wrist camera's film whether the hand moves as believed
 - `try_rhythm.py`, `try_bounce.py`: how many of a few hundred balls make 10 in a row on the pretend arm, with one thing worse than expected at a time; finds the settings (`rhythm.json`)
 - `drops.py`: first step towards bouncing: drop the ball on the still paddle, measures how bouncy it is (sound) and how well the camera follows it
+- `exposure.py`: sets the wrist camera's shutter over USB, so that a falling ball is a ball and not a streak
 - `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one). `try_phases.py`, `ahead.py`: earlier tries
 - `bounce_sim.py`: a study of bouncing the ball, simulation only
 - `check.py`: the whole chain without the arm, and faults that must be caught

@@ -127,6 +127,20 @@ def find(img, colour="orange", near=None, dark=False, box=None, air=False):
     return best and best[1]
 
 
+def streak(m, u, v, r):
+    """The ball in the mask `m` at (u, v, r) as it is drawn while it moves -> its top and bottom row and its width, or None. The camera's exposure draws a falling ball up to twice as high as wide"""
+    H, W = m.shape; x, y = int(u), int(v)
+    if not (0 <= y < H and 0 <= x < W):
+        return None
+    a, b = max(int(u - .35 * r), 0), min(int(u + .35 * r), W - 1); s = np.count_nonzero(m[:, a:b + 1], axis=1) * 2 > b + 1 - a
+    if not s[y]:
+        return None
+    up, dn = np.flatnonzero(~s[:y]), np.flatnonzero(~s[y + 1:]); t = up[-1] + 1 if len(up) else 0; e = y + dn[0] if len(dn) else H - 1; q = m[t:e + 1] > 0; q = q[q[:, x]]
+    if not len(q):
+        return None
+    no = np.zeros((len(q), 1), bool); w = np.sort(np.argmin(np.hstack([q[:, x:], no]), 1) + np.argmin(np.hstack([q[:, x::-1], no]), 1) - 1); return float(t), float(e + 1), float(np.median(w[-max(len(w) // 3, 1):]))
+
+
 class Paddle:
     """Pixels <-> cm on the paddle. All in the camera's frame (right, down, away), cm: `o` the ball's middle when it lies in the middle
     of the paddle, `fwd` and `left` the paddle's own directions."""
@@ -282,7 +296,7 @@ class Eye(threading.Thread):
         self.cap = cv2.VideoCapture(index_of(name), cv2.CAP_AVFOUNDATION)
         for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
             self.cap.set(k, v)
-        self.colour, self.look, self.near, self.box, self.red, self.air = colour, look, None, None, False, False      # red: no ball unless the red rubber is seen too; air: the ball may fly
+        self.colour, self.look, self.near, self.box, self.red, self.air, self.streak = colour, look, None, None, False, False, False      # red: no ball unless the red rubber is seen too; air: the ball may fly
         self.out, self.img, self.stopping, self.n, self.times, self.skin = None, None, False, 0, [], 0
         self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
 
@@ -296,7 +310,10 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box, air=self.air) if self.look and not (self.red and rubber(small) is None) else None)
+            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; o = find(small, self.colour, self.near, box=self.box, air=self.air) if self.look and not (self.red and rubber(small) is None) else None
+            if o and self.streak:                                        # + top, bottom, width of what the moving ball draws
+                o = (*o, *(streak(mask(small[:235], self.colour), *o) or ()))
+            self.out = (self.n, t, o)
             if self.film:
                 self.film.write(f)                                       # after publishing, so filming does not delay the ball
         self.cap.release()
