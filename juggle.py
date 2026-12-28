@@ -281,7 +281,7 @@ def main(a):
         print(f"\nstopped: {e or 'by hand'}. The arm holds where it is.")
     finally:
         if L:
-            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)))))
+            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes, joints=np.array(getattr(world, "joints", [])), pictures=np.array(getattr(getattr(world, "eye", None), "times", [])) - getattr(L, "t0", 0.0), began=getattr(L, "t0", 0.0)); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)))))
         if mic:
             try:
                 mic.wait(5)

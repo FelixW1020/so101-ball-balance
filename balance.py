@@ -68,7 +68,7 @@ class Real:
         import rig
         self.kin, self.rig, self.folder, self.voice = kin, rig, folder, Voice()
         self.eye = see.Eye(see.WRIST, colour, folder / "wrist.mp4", look); self.scene = see.Eye(see.SCENE, film=folder / "scene.mp4", look=False)
-        self.eye.start(); self.scene.start(); self.arm = None
+        self.eye.start(); self.scene.start(); self.arm = None; self.joints = []      # every reading: s, the five joints in deg
         try:
             t = time.perf_counter()
             while self.eye.out is None:                      # before the arm moves
@@ -99,7 +99,7 @@ class Real:
             if self.bad > 10:
                 raise Stop("the motors do not answer") from None
             return self.last
-        moved = np.abs(d[:3] - self.at0[:3]); self.pushed = self.pushed + 1 if moved.max() > self.give else 0
+        self.joints.append((time.perf_counter(), *map(float, d[:5]))); moved = np.abs(d[:3] - self.at0[:3]); self.pushed = self.pushed + 1 if moved.max() > self.give else 0
         if self.pushed > 20:                                 # for 0.2 s, not one wrong reading
             raise Stop(f"the arm was pushed: {dict(zip(self.kin.ARM, moved.round(1)))} deg")
         now = np.array([self.kin.fk(d[:5])[0][2], d[4] - self.rig.ROLL_LEVEL])
@@ -228,7 +228,7 @@ class Loop:
         self.most = most; self.w, self.log, self.last, self.shown, self.slow = world, [], np.zeros(2), 0, 0
 
     def run(self, decide, seconds):
-        w = self.w; t0 = w.now(); k = 0; far = 0
+        w = self.w; t0 = self.t0 = w.now(); k = 0; far = 0
         while (t := w.now() - t0) < seconds:
             tilt = np.array(w.tilt()); pic = w.picture(); new = pic if pic and pic[0] != self.shown and pic[1] >= t0 - .5 else None
             if new:

@@ -41,7 +41,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
     for w, z, rub, sag, brk, top in c.get("joints", ((21.0, .62, .62, -1.1, 1.34, 215.0), (28.0, .85, .51, .8, 1.2, 120.0))):
         joint.append([w * c["slow"] * U(1 - c["model"], 1 + c["model"]), z * U(.8, 1.2), rub * c["rub"] * U(.8, 1.2), sag + U(-.3, .3), brk, top])
     e0, grip, give = U(*c["e"]), U(*c["grip"]), U(.5, 1) * c["give"]; wn = math.sqrt(9.81 / (.10 * max(give, .15) * D)); late = .046 + c["cam"] + U(-1, 1) * c["camj"]; bias = 1 + float(g.normal(0, c["bias"])); creep = U(0, 1) * c["creep"] / 60
-    q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); way, wayv = list(q), [0.0, 0.0]; J = WM.Wrist(*q, home=[U(*h) for h in WM.HOMES], cap=c.get("cap", WM.CAP)).joints if c.get("wrist") else None; dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
+    q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); way, wayv = list(q), [0.0, 0.0]; J = WM.Wrist(*q, home=[U(*h) for h in WM.HOMES], cap=c.get("cap", WM.CAP)).joints if c.get("wrist") else None; H = WM.Hand(q[0], (WM.SWAY[0] * U(.93, 1.07), U(.06, .15), c["sway"] + U(-.1, .1))) if c.get("sway") else None; sens = list(q); dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
     r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); X = np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])]); V = np.zeros(3); s = np.zeros(2); hand = U(1.0, 1.4); free = False; f0 = -lean[0]
     dt = .001; t = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
     zp = lambda x, y: -22.035 * (q[0] - f0) * D - 8 * dyn * D - x * (q[0] + lean[0] + c["dome"] * x + creep * t + dyn) * D - y * (q[1] + lean[1] + c["dome"] * y) * D
@@ -64,7 +64,10 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
         u = goals[0][1:] if goals[0][0] <= t - c["dead"] else u
         for k in (0, 1):
             if J:
-                q[k] = J[k].step(u[k]); v[k] = J[k].speed; continue
+                q[k] = sens[k] = J[k].step(u[k]); v[k] = J[k].speed
+                if H and k == 0:
+                    q[0] = H.step(q[0], v[0], dt); v[0] = H.speed
+                continue
             w, z, rub, sag, brk, top = joint[k]; to = u[k]
             if "acc" in c:
                 d = to - way[k]; m = c["acc"] * dt; wayv[k] += min(max(math.copysign(math.sqrt(2 * c["acc"] * abs(d)), d) - wayv[k], -m), m); wayv[k] = d / dt if abs(wayv[k] * dt) > abs(d) and abs(d) < .02 or c["acc"] > 1e5 else wayv[k]; way[k] += wayv[k] * dt; to = way[k]
@@ -97,7 +100,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
             pic = None
             while pics and pics[0][0] <= t:
                 p = pics.pop(0); pic = p[1] and (p[0], *map(float, p[1]))
-            enc = [round(k / .0879) * .0879 for k in q]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, *go))
+            enc = [round(k / .0879) * .0879 for k in (sens if H else q)]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, *go))
             assert i == 0 or all(abs(x - y) <= BB.STEP + .1 for x, y in zip(go, lastu)); lastu = go
             if trace is not None:
                 trace.append((t, X[0], X[1], X[2], zp(X[0], X[1]), q[0], b.ref[0][0], go[0], b.now[0][0] if b.now else np.nan, b.now[1][0] if b.now else np.nan, b.now[2][0] if b.now else np.nan, q[1], b.ref[1][0], b.lean[0] - lean[0], b.lean[1] - lean[1], b.e - e0, hits, b.hits))

@@ -304,6 +304,26 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - Not understood: several hits with the far edge 4 deg up sent the ball away from the arm at 40 cm/s; the program expects the opposite. First guess, the paddle nods in the grip when the wrist jerks harder: refuted by the film (.24 deg per 1000 deg/s2, 1 to 99 % of the pictures within -1.7 and +.3 deg).
 - Also: the program learns a bounciness of .55 to .63 while playing, less than the .66 of a still paddle.
 
+## 27 Dec 2026, 23:50: why the real ball does so much worse than the made-up one: the hand sways, and no encoder sees it
+
+Worked out from the films and logs of the evening; the arm was folded.
+
+- **What it is.** When the wrist jerks, the hand with paddle and camera gets only part of the jerk at once. The rest comes through something soft that swings 3 times a second and hardly dies out. The logged tilt is already the sum of
+  shoulder, elbow and wrist, so what gives way has no encoder: plastic, a screw, the grip or the foot of the arm. `wrist_model.Hand`: 18.85 rad/s, damping .10, 80 % of the jerk (halves of the round: 67 and 81 %).
+- **How it is known.**
+  - The room in the wrist camera's film. In the same pictures roll is 48 ms late and pitch 84 ms: one camera cannot be late by two amounts. With the sway the match on pictures not used for the fit is .76 to .80, with the encoders alone .53 to .63.
+  - The front camera, which has nothing to do with the wrist: the paddle's far edge follows the encoders with .56, with the sway .78.
+  - The program's own tracking, played again on four recorded rounds: the height of the ball is predicted to .51 cm instead of .80, .45 instead of .61, .53 instead of .63; in the fourth, with the fewest pictures, .80 instead of .68. Only the first of them was used for the fit.
+  - Without a ball (`stiff`) it is there too, at all three stiffnesses, best at 60 to 80 % (match .66 to .72, without it about .6).
+  - With the sway put into the pretend arm it plays like the real one: 7.2 hits on average (real 6.4) with the stiffer motor, 6.2 (real 4.2) with the normal one. Without it: 13.
+- **Where.** The ball's flights put the turning point 20 to 25 cm behind the paddle's middle (90 % range 5 to 25), near the wrist joint (22 cm). The foot of the arm would be much further away. Few flights (11), so a hint, not proof.
+- **What it costs.** 40 simulated balls each, today's program: no sway 16.6 hits and 48 % still going after 4 s; share .1: 15.2 and 25 %; .2: 11.5 and 8 %; .4: 7.1 and 0 %; .8: 6.5 and 0 %.
+- **Planning around it does not work (yet).** The tracking and the planner can take the sway into account (`sway=`), hit on the first landing (`early=1`), look 2 s ahead, and go for hops of 9.5 cm, where the beat comes close to the arm's own
+  3 swings a second (reserve 2.4 instead of .5). With everything known this keeps about half the balls going for 4 s. With realistic errors: 6 to 7 hits, as before. So none of it is switched on.
+- **New:** `sway.py runs/<round>` says how large the sway is (5 s). From now on a round also writes down every joint and when each picture came.
+- **Wrong turns.** (1) A picture delay of 70 to 80 ms looked like the answer; it was the sway in disguise. (2) I took the lens for 7.5 px per degree; it is 3.6 in the middle. (3) I thought shoulder and elbow were read and thrown away; they
+  are in the sum. (4) A first spring, fitted with the wrong scale, made the ball's flights no better, and a control beat it. (5) In the front film I took the wrist camera for the upper arm.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

@@ -26,6 +26,7 @@ from pathlib import Path
 CAP, DELAY, STICK, COUNT = 2232.0, .006, 1.1, 360 / 4095          # deg/s2, s, how much more it takes to get going, deg per encoder step
 FLEX = dict(lag=.0262, rub=.695, home=-1.475, arm=(14.28, .1006, .2358, 1.063, .469))     # s, deg, deg, (rad/s, damping, share of the wrist's acceleration, extra spring while the arm's friction holds, slip deg)
 ROLL = dict(lag=.0543, rub=.457, home=.263, arm=None)
+SWAY = (18.85, .10, .8)                                        # rad/s, damping, share of the jerk: flex only, the sway that no encoder sees (class Hand)
 HOMES = (-1.7, 1.0), (-.7, .8)                                     # deg: between these it lay in the rounds of 27 Dec 2026
 
 
@@ -59,6 +60,25 @@ class Joint:
             f, z, share, extra, slip = self.arm
             self.va += h * (-f * f * (self.a + extra * (self.a - self.slid)) - 2 * z * f * self.va - share * jerk); self.a += h * self.va; self.slid = min(max(self.slid, self.a - slip), self.a + slip)
         return self.q + self.a
+
+
+class Hand:
+    """What no encoder sees. When the wrist jerks, whatever carries it gives way: the hand with the paddle gets only 1 - share of the jerk at once and the rest through a soft, hardly damped spring.
+    hand = q - share (q - p), p = q through that spring. Measured on the room in the wrist camera's film (27 Dec 2026, 23:18), checked on the ball of three other rounds. q: what the encoders say, deg"""
+
+    def __init__(self, q, sway=SWAY):
+        self.f, self.z, self.share = sway; self.q = self.p = self.angle = q; self.pv = self.speed = 0.0
+
+    def step(self, q, v, h):
+        """h s later the encoders are at q and move at v deg/s"""
+        self.pv += h * (self.f * self.f * (q - self.p) + 2 * self.z * self.f * (v - self.pv)); self.p += h * self.pv; self.q = q; self.angle = q - self.share * (q - self.p); self.speed = v - self.share * (v - self.pv); return self.angle
+
+    def seen(self, q, dt):
+        """dt s later the encoders say q"""
+        a, v, n = self.q, (q - self.q) / dt, max(1, min(100, round(dt / .001)))
+        for i in range(n):
+            self.step(a + v * dt * (i + 1) / n, v, dt / n)
+        return self.angle
 
 
 class Wrist:

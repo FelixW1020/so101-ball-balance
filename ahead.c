@@ -2,7 +2,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef NG
 #define NG 9                    // goals in a sequence: G0 until t1, G1 until t2, ...
+#endif
 #define NP (2 * NG - 1)         // G0, t1, G1, t2, G2, ...
 typedef struct {
     double cap, lag, rub, home, f, z, share, extra, slip, stick;                                     // the wrist
@@ -10,14 +12,14 @@ typedef struct {
     double bx, bvx, bs, bz, bvz, y, roll;                                                            // the ball; how far to the left it lands and the tilt that way, rad
     double reach, f0, lean, dome, e0, dull, grip;                                                    // the paddle
     double step, lo, hi, want, aim, h, tmax;                                                         // limits: deg a second for the goal, lowest, highest; wanted speed after a hit, wanted place, step of the sums, how long
-    double wv, wup, wx, wvx, weff, wtilt, tick, doubt; int hits, nlate;                                           // weights
+    double wv, wup, wx, wvx, weff, wtilt, tick, doubt, hf, hz, hshare, hp, hv, wlow; int hits, nlate;                                           // weights
 } S;
 static const double R = 3.14159265358979 / 180, GR = 981.0;
 
 // one sequence -> cost. out: for each hit time, flex, paddle's speed up, ball's speed after, place, tilt deg
 double run(const S *s, const double *p, double *out) {
     double pl = s->pl, w = s->w, q = s->q, v = s->v, a = s->a, va = s->va, sl = s->sl, g = s->g, h = s->h, m = s->cap * h, late[8], c = 0; int nl = s->nlate, k = 0, n = 0, moved = v != 0; memcpy(late, s->late, sizeof late);
-    double x = s->bx, vx = s->bvx, sp = s->bs, z = s->bz, vz = s->bvz, per = s->step * h, last = -1; int N = (int)(s->tmax / h);
+    double x = s->bx, vx = s->bvx, sp = s->bs, z = s->bz, vz = s->bvz, per = s->step * h, last = -1, hp = s->hp, hv = s->hv; int N = (int)(s->tmax / h);
     for (int i = 1; i <= N; i++) {
         double t = (i - 1) * h, tq = s->tick > 0 ? floor(t / s->tick + 1e-6) * s->tick + s->tick / 2 : t; while (k < NG - 1 && tq >= p[2 * k + 1]) k++;      // goals are sent once a tick
         double to = p[2 * k]; to = to < s->lo ? s->lo : to > s->hi ? s->hi : to; double dg = to - g; g += dg > per ? per : dg < -per ? -per : dg;
@@ -27,7 +29,9 @@ double run(const S *s, const double *p, double *out) {
         pl += w * h; double pull = pl - q + s->home, hold = moved ? s->rub : s->rub * s->stick, nv = fabs(pull) <= hold ? 0 : (pull - copysign(s->rub, pull)) / s->lag, je = (nv - v) / h; v = nv; moved = v != 0; q += v * h;
         va += h * (-s->f * s->f * (a + s->extra * (a - sl)) - 2 * s->z * s->f * va - s->share * je); a += h * va; if (sl < a - s->slip) sl = a - s->slip; if (sl > a + s->slip) sl = a + s->slip;
         x += vx * h; z += vz * h - GR * h * h / 2; vz -= GR * h;
-        double f = q + a, fv = v + va, P = f * R + s->lean + s->dome * x, zp = -s->reach * (f - s->f0) * R - x * P - s->y * s->roll;
+        double f = q + a, fv = v + va;
+        if (s->hshare > 0) { hv += h * (s->hf * s->hf * (f - hp) + 2 * s->hz * s->hf * (fv - hv)); hp += h * hv; f -= s->hshare * (f - hp); fv -= s->hshare * (fv - hv); }      // the hand gives way
+        double P = f * R + s->lean + s->dome * x, zp = -s->reach * (f - s->f0) * R - x * P - s->y * s->roll;
         if (z < zp && t - last > .02) {
             double wp = -(s->reach + x) * fv * R, vr = wp - vz; if (vr <= 0) { z = zp; continue; }
             double e = s->e0 - s->dull * (vr - 100); e = e < .3 ? .3 : e > .95 ? .95 : e; double kx = (1 + e - s->grip) * vr, nx = (1 - s->grip) * vx + s->grip * sp + kx * P; sp = 1.5 * s->grip * vx + (1 - 1.5 * s->grip) * sp + 1.5 * s->grip * vr * P; vx = nx;
@@ -35,6 +39,7 @@ double run(const S *s, const double *p, double *out) {
             if (out) { double *o = out + 6 * n; o[0] = i * h; o[1] = f; o[2] = wp; o[3] = vz; o[4] = x; o[5] = P / R; }
             n++; double wt = n == 1 ? 1.0 : n == 2 ? .8 : .7;
             c += wt * (sh < 0 ? s->wv : s->wup) * sh * sh + wt * s->wx * (nxt - s->aim) * (nxt - s->aim) + wt * s->wvx * vx * vx + s->wtilt * P * P / R / R;
+            { double lack = .85 * s->want - vz; if (lack > 0) c += wt * s->wlow * lack * lack; }      // low hops come too quickly for the wrist: hard to get out of
             if (vz < 25) return c + 60.0 * (s->hits - n) + 1;
             if (n >= s->hits) break;
         }
