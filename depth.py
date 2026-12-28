@@ -1,13 +1,16 @@
 """Depth pictures from the Orbbec Astra Pro on the tripod (USB 2bc5:0403), without Orbbec's driver, which does not support it on a Mac.
 
-    uv run --no-project --with pyusb --with numpy depth.py OUT.npy [pictures]      # -> the middle of N pictures, mm, (480, 640), 0 = not seen
+    uv run --no-project --with pyusb --with numpy python depth.py --slope            # how the paddle leans against the table, deg
+    uv run --no-project --with pyusb --with numpy python depth.py OUT.npy [pictures]    # raw pictures
 
 The start-up commands were recorded from Orbbec's own driver by github.com/chintan-27/orbbec-astra-raw (MIT). The rest follows the PrimeSense
 protocol the camera speaks: packets "RB" + type (71 first, 72 more, 75 last of a picture), 11 bits a pixel, and its formula from shift to depth.
 """
+import json
 import struct
 import sys
 import time
+import warnings
 
 import numpy as np
 
@@ -123,6 +126,13 @@ def slope(d, high=(13, 30)):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--slope":                                                            # for feel.py: one line of JSON
+        c = Depth()
+        try:
+            c.start(); s = c.shifts(15, 6).astype(float)
+        finally:
+            c.stop()
+        s[(s <= 0) | (s >= 2040)] = np.nan; warnings.simplefilter("ignore"); m = np.nanmedian(s, 0); m[np.isnan(s).mean(0) > .5] = np.nan; a, f = slope(millimetres(np.nan_to_num(m))); print(json.dumps(dict(slope=a.round(2).tolist(), pictures=len(s), **f))); sys.exit()
     out, n = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 30
     c = Depth()
     try:

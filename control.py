@@ -34,6 +34,8 @@ class Gains:
     max_tilt: float = 10.0                   # deg from level
     max_rate: float = 90.0                   # deg/s of wanted tilt
     max_lean: float = 5.0                    # deg the filter may blame on lean
+    max_push: float = 99.0                   # deg of tilt spent on the ball itself, on top of what holds the lean: small = calm
+    carry: float = 1e6                       # cm/s: with a hand in the picture, a ball faster than this is being carried: no push against it, nothing learned
 
 
 TUNED = ("spring", "damp", "see", "lean", "lead", "part", "rest", "rub")
@@ -54,6 +56,7 @@ class Balancer:
         self.at = np.zeros(n, int)                       # tick the estimate belongs to
         self.seen = np.full(n, -10 ** 6)                 # tick of the last picture used
         self.want, self.sum = np.zeros((n, 2)), np.zeros((n, 2))
+        self.hand = np.zeros(n, bool)                    # is a hand in the picture? The caller says
 
     # -- estimate
     def _roll(self, x, v, tilt, on):
@@ -80,8 +83,12 @@ class Balancer:
         off = np.where(go[:, None], np.nan_to_num(ball) - self.x, 0.0)
         self.x = self.x + (1 - p ** 2) * off
         self.v = self.v + (1 - p) ** 2 / T * off
-        self.b = np.clip(self.b + (1 - p) ** 2 * (1 - q) / T ** 2 / ROLL * off, -self.g["max_lean"], self.g["max_lean"])
+        self.b = np.clip(self.b + (1 - p) ** 2 * (1 - q) / T ** 2 / ROLL * off * self.free(), -self.g["max_lean"], self.g["max_lean"])
         self.seen = np.where(go, taken, self.seen)
+
+    def free(self):
+        """(n, 1) 1: the ball may be rolling by itself, 0: a hand carries it (twice `carry` or faster), between: in between"""
+        return np.where(self.hand[:, None], np.clip(2 - np.linalg.norm(self.v, axis=1, keepdims=True) / self.g["carry"], 0, 1), 1.0)
 
     def ahead(self):
         """Where the ball will be when a tilt asked for now takes effect."""
@@ -106,7 +113,8 @@ class Balancer:
             self.picture(ball, new, age)
         x0, v0, a0 = target if target is not None else (0.0, 0.0, 0.0)
         x, v = self.ahead()
-        w = (np.asarray(a0) + g["spring"] ** 2 * (x0 - x) + 2 * g["damp"] * g["spring"] * (v0 - v)) / ROLL - self.b
+        w = (np.asarray(a0) + g["spring"] ** 2 * (x0 - x) + 2 * g["damp"] * g["spring"] * (v0 - v)) / ROLL
+        w = w * np.minimum(1, g["max_push"] / np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9)) * self.free() - self.b
         blind = ((self.k - self.late - self.seen) > 30)[:, None]          # no ball for 0.3 s: level
         w = np.where(blind, -self.b, w)
         size = np.linalg.norm(w, axis=1, keepdims=True)

@@ -3,7 +3,8 @@
     source ~/so101/config.sh
     $PY feel.py --i-may-move-the-arm [--minutes 3] [--soft 1.0]      # --soft .7 gentler, 1.3 sharper. Ctrl-C at any time: level, holding
 
-It steers from the moment it sees the ball, hand or no hand: the first version waited for the hand to be gone, and by then the ball had rolled off
+Small, calm tilts: a quick one lifts the paddle, whose middle is 22 cm out from the wrist, and throws the ball. A ball still in the hand, over the
+paddle, is left alone; from the moment it lies on the red it is steered, hand or no hand: the first version waited for the hand to be gone, and by then the ball had rolled off
 (27 Dec 2026, about 35 times). Every roll teaches it which way the paddle leans, and it keeps that when the ball falls. A ball that lies still
 under a hand teaches it nothing. "Feel" means the camera: the ball weighs 3 g, far less than the motors' own friction.
 `balance.py go` is the careful version, with a clock and a pass mark.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import json
 import signal
+import subprocess
 import sys
 import time
 from collections import deque
@@ -25,13 +27,15 @@ import see  # noqa: E402
 import sim  # noqa: E402
 from control import Balancer  # noqa: E402
 
-DRIFT, STEEP = 5.0, 14.0                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level
+CALM = dict(spring=2.9, damp=.73, see=14.5, lean=1.9, lead=.04, part=.08, rest=1.4, max_push=6.5, max_rate=50.0, carry=11.0)      # tuned on the joints as they answered on 27 Dec 2026, 18:57 (they overshoot), with a hand carrying the ball in
+NEAR_HAND = 2.0                          # deg: the most it pushes the ball while a hand is in the picture. What it has learned of the lean comes on top
+DRIFT, STEEP, LIES = 5.0, 19.0, .6                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level; cm over the red under which the ball lies on it
 
 
 def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, notes=None):
     """-> a list of how long the ball stayed each time with no hand in the picture, s"""
-    g = sim.load(); first = np.array(lean, float); b = Balancer(replace(g, spring=g.spring * soft, cam_delay=delay, max_lean=12.0, max_tilt=STEEP), lean=first); learn = b.g["lean"].copy()
-    L = loop or B.Loop(world); last = deque(maxlen=4); stays = []; seen = since = None; clear = 0
+    g = replace(sim.load(), **CALM); first = np.array(lean, float); b = Balancer(replace(g, spring=g.spring * soft, cam_delay=delay, max_lean=12.0, max_tilt=STEEP), lean=first); learn = b.g["lean"].copy()
+    L = loop or B.Loop(world, STEEP); last = deque(maxlen=4); stays = []; seen = since = None; clear = low = 0
 
     def over():
         nonlocal since
@@ -40,11 +44,14 @@ def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, 
         since = None
 
     def decide(k, t, tilt, pic):
-        nonlocal seen, since, clear
+        nonlocal seen, since, clear, low
+        b.g["max_rate"] = np.full((1, 1), min(CALM["max_rate"], 8 + 20 * t))                  # starts slowly: the way to level may be 10 deg
         x, ok, age = None, False, 0.0
         if pic:
-            clear = clear + 1 if world.eye.skin < B.SKIN else 0; y, off = pad.place(pic[2]) if pic[2] else (None, 99)
-            if y is not None and off < 9 and np.linalg.norm(y) < 10:
+            clear = clear + 1 if world.eye.skin < B.SKIN else 0; b.hand[:] = clear == 0; b.g["max_push"] = np.full((1, 1), NEAR_HAND if clear == 0 else CALM["max_push"]); y, off = pad.place(pic[2]) if pic[2] else (None, 99)
+            up = see.height(pad, pic[2]) if y is not None else 9.0; near = y is not None and off < 9 and np.linalg.norm(y) < 10
+            low = (low + 1 if up < LIES else low if low >= 3 and up < 2 else 0) if near else (low if seen is not None and t - seen < .3 else 0)       # 3 pictures on the red; then it may hop a little
+            if near and low >= 3:
                 x, ok, age, seen = y, True, world.now() - pic[1], t
                 if last and pic[1] - last[-1][0] > .3:
                     last.clear()
@@ -63,6 +70,17 @@ def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, 
     L.run(decide, seconds); over(); return stays
 
 
+def deep(tilt):
+    """The paddle's lean against the fingers from the depth camera on the tripod (paddle against table, less the joints' own tilt), or None when it did not see it well."""
+    try:
+        r = subprocess.run(["uv", "run", "--no-project", "--with", "pyusb", "--with", "numpy", "python", str(B.HERE / "depth.py"), "--slope"], capture_output=True, text=True, timeout=15); d = json.loads(r.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as e:
+        print("no depth picture:", type(e).__name__); return None
+    if d["points"] < 7000 or d["rough_mm"] > 1.5 or d["table_rough_mm"] > 2.5:
+        print("the depth camera did not see the paddle well:", d); return None
+    return np.array(d["slope"]) - tilt
+
+
 def glance(world, wait=180):
     """Where the paddle lies in the jaws and how it leans, from one look at its empty red side. Says what is in the way and waits."""
     d = json.loads((B.HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); t = time.time(); told = t - 15; good = 0
@@ -70,11 +88,14 @@ def glance(world, wait=180):
         img, skin, ball = world.eye.img.copy(), world.eye.skin, world.eye.out[2]; c = see.outline(img)
         why = "Hands and ball away for a moment." if skin >= B.SKIN or ball else "Too much light on the paddle. Please switch off the extra lamps." if c is None else None
         if why is None:
-            x, off = min((sh.fit(c, p) for p in (d["pose"], (17, -1, 5, -1.6, 18.5, -6), (21, -2, 5, -2, 17, -8))), key=lambda r: r[1]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
+            x, off = min((sh.fit(c, p) for p in (d["pose"], (17, -1, 5.4, -1.7, 20, -6), (21, -2, 5.4, -2.1, 18.4, -8))), key=lambda r: r[1]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
             if good >= 3:                                        # three looks in a row: a lamp may just be going out
                 pad = sh.paddle(x); lean = np.array(d["lean"]) + see.lean_change(sh.paddle(d["pose"]), pad)
                 print(f"the paddle leans about {lean[0]:+.1f} deg forward, {lean[1]:+.1f} deg to the arm's left")
-                if np.abs(lean).max() > 7:
+                seen = deep(world.tilt() if hasattr(world, "tilt") else np.zeros(2))
+                if seen is not None:
+                    print(f"the depth camera says {seen[0]:+.1f} deg forward, {seen[1]:+.1f} deg to the left: " + ("used" if np.abs(seen - lean).max() < 5 else "too far from the picture's, not used")); lean = seen if np.abs(seen - lean).max() < 5 else lean
+                if np.abs(lean).max() > 13:
                     raise B.Stop("that is too much to make up for: straighten the paddle in the jaws")
                 return pad, lean
         else:
@@ -94,7 +115,7 @@ def main():
         signal.signal(sig, signal.default_int_handler)
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_feel"; folder.mkdir(parents=True); world = L = None; notes = []
     try:
-        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = glance(world); world.eye.box = pad.box(); L = B.Loop(world)
+        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = glance(world); world.eye.box = pad.box(); L = B.Loop(world, STEEP)
         world.speak("Ready. Put the ball on."); stays = feel(world, pad, lean, 60 * minutes, soft, B.facts()["cam_delay"], loop=L, notes=notes)
         print(f"{len(stays)} times on the paddle, longest {max(stays, default=0):.1f} s")
     except (B.Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:

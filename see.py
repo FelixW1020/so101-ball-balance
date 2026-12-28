@@ -147,11 +147,16 @@ class Paddle:
         d = ray @ n; P = ray * (self.o @ n) / d if abs(d) > 1e-6 else self.o; far = self.f * BALL / uvr[2]
         if not 0 < P[2] < 3 * far:
             P = ray / self.f * far
-        x = np.array([(P - self.o) @ self.fwd, (P - self.o) @ self.left]); w = np.array([1, 1, .7])
+        x = np.array([(P - self.o) @ self.fwd, (P - self.o) @ self.left]); w = np.array([1, .3, 1])      # the size says how far out it is; the height in the picture moves 1.4 cm for every deg the paddle droops in the jaws
         for _ in range(4):
             r = (uvr - self.pixel(x)) * w; J = np.stack([(self.pixel(x + e) - self.pixel(x - e)) / .02 for e in (np.array([.01, 0]), np.array([0, .01]))], 1) * w[:, None]
             x = x + np.linalg.lstsq(J, r, rcond=None)[0]
         return x, float(np.abs((uvr - self.pixel(x)) * w).max())
+
+
+def height(pad, uvr):
+    """cm the ball hangs over the paddle, from its place in the picture and its size: a ball still in the hand is not on the paddle yet."""
+    P = np.array([uvr[0] - W / 2, uvr[1] - H / 2, pad.f]) * BALL / uvr[2]; return float((P - pad.o) @ np.cross(pad.fwd, pad.left))
 
 
 def calibrate(obs, colour="orange", round_=1.0) -> tuple[Paddle, dict]:

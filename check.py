@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 again faults bus; do $PY check.py $p & done; wait      # fourteen independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 again faults bus; do $PY check.py $p & done; wait      # sixteen independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -104,15 +104,15 @@ def play(seeds, wrong, soft=1.0, seconds=40, lingers=.4):
     import feel as F
     share, longest, falls = [], [], 0
     for seed in seeds:
-        w = B.Pretend("orange", None, seed=seed, **MINE); r = np.random.default_rng(seed + 90); put, state = w.step, dict(off=0.0, on=1e9)
+        w = B.Pretend("orange", None, seed=seed, **MINE); r = np.random.default_rng(seed + 90); put, state = w.step, dict(off=0.0, on=1e9, falls=0)
 
         def step(dt, w=w, r=r, put=put, state=state):
             if w.x is None and w.hand is None and w.t > state["off"] + 2:
                 at = r.uniform(-2, 2, 2); w.hand = lambda t: at; state["on"] = w.t + 1
             if w.hand and w.t > state["on"]:
                 w.hand = None; w.near = w.t + lingers
-            had = w.x is not None; put(dt); state["off"] = w.t if had and w.x is None else state["off"]
-        w.step = step; stays = F.feel(w, w.pad, np.array(MINE["lean"]) + r.choice([-wrong, wrong], 2), seconds, soft, say=quiet); share.append(sum(stays) / seconds); longest.append(max(stays, default=0)); falls += max(0, len(stays) - 1)
+            had = w.x is not None; put(dt); fell = had and w.x is None; state["off"] = w.t if fell else state["off"]; state["falls"] += fell
+        w.step = step; stays = F.feel(w, w.pad, np.array(MINE["lean"]) + r.choice([-wrong, wrong], 2), seconds, soft, say=quiet); share.append(sum(stays) / seconds); longest.append(max(stays, default=0)); falls += state["falls"]
     must(f"by feel, lean guessed {wrong} deg wrong, soft {soft}", min(longest) > .6 * seconds, f"longest stays {np.round(longest, 0)} of {seconds} s, {falls} falls")
 
 
@@ -127,6 +127,38 @@ def feel2():
 def feel3():
     """as it was on 27 Dec 2026: the hand stays in the picture for a second, the lean is guessed 4.5 deg wrong. The first feel.py dropped every ball"""
     play((5, 6), 3.2, seconds=20, lingers=1.0)
+
+
+def carried(seeds, wrong, most, seconds=17):
+    """The arm that swung from -19 to +14 deg on 27 Dec 2026 (balance.SPRUNG). A hand brings the ball in from the side, holds it, lets go and lingers; 3.5 s later
+    it is taken away and brought in again. Is it kept, and how far does the wrist swing, from the moment the ball comes in?"""
+    import feel as F
+    falls, puts, swings = 0, 0, []
+    for seed in seeds:
+        w = B.Pretend("orange", None, seed=seed, **B.SPRUNG); r = np.random.default_rng(seed + 40); put, st, Q = w.step, dict(next=2.5, on=1e9, gone=1e9, falls=0, puts=0), []
+
+        def step(dt, w=w, r=r, put=put, st=st, Q=Q):
+            if w.x is None and w.hand is None and w.t > st["next"]:
+                at, a, t0, T = r.uniform(-1.5, 1.5, 2), r.uniform(0, 2 * np.pi), w.t, r.uniform(.2, .7); w.hand = lambda t: at + 7 * np.array([np.cos(a), np.sin(a)]) * max(0, 1 - (t - t0) / T); st["on"] = w.t + T + r.uniform(.2, .8); st["puts"] += 1; Q.append([])
+            if w.hand and w.t > st["on"]:
+                w.hand = None; w.near = w.t + 1; st["gone"] = w.t + 3.5
+            had = w.x is not None; put(dt)
+            if had and w.x is None:
+                st["next"] = w.t + .8; st["falls"] += 1
+            if w.x is not None and w.hand is None and w.t > st["gone"]:
+                w.x = None; st["next"] = w.t + .8
+            if Q:
+                Q[-1].append(w.q[0])
+        w.step = step; a = r.uniform(0, 2 * np.pi); F.feel(w, w.pad, np.array(B.SPRUNG["lean"]) + wrong * np.array([np.cos(a), np.sin(a)]), seconds, say=quiet); swings += [np.ptp(q) for q in Q if len(q) > 1 / B.sim.DT]; falls += st["falls"]; puts += st["puts"]
+    must(f"ball carried in by hand, lean guessed {wrong} deg wrong: kept, and calm", falls <= .15 * puts and np.median(swings) < most, f"{falls} falls after {puts} times put on; swing {np.median(swings):.1f} deg, 9 in 10 under {np.percentile(swings, 90):.1f}")
+
+
+def calm1():
+    carried(range(4), 3.0, 8.0)
+
+
+def calm2():
+    carried(range(4, 8), 1.0, 6.0)
 
 
 def again():
@@ -243,6 +275,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))

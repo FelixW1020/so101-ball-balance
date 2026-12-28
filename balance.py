@@ -123,7 +123,7 @@ class Real:
 
     def close(self):
         try:
-            self.arm.move(None, "level", least=.6, raw={j: self.home[j] for j in ("wrist_flex", "wrist_roll")}); print("temperatures:", self.arm.temps())
+            self.arm.move(None, "level", least=1.5, raw={j: self.home[j] for j in ("wrist_flex", "wrist_roll")}); print("temperatures:", self.arm.temps())
         except Exception as e:  # noqa: BLE001
             print("could not level the paddle:", e)
         finally:
@@ -136,11 +136,18 @@ class Real:
         self.voice.put("say", "-r", "210", text, now=True)
 
 
+# How the wrist really answers big, quick goals with the paddle in the jaws (fitted to runs/1227_185738_feel: 0.7 and 0.2 deg rms on the half of the run
+# not fitted to; joints without weight miss by 2.4 and 0.3). A spring (rad/s) with too little damping (1 = none left over), and a top speed (deg/s).
+SPRUNG = dict(joint=((17.0, 25.0), (.47, .95), (215.0, 64.0)), reach=22.0, rub=(.30, .45), stick=(1.65, 1.95), bus=.011, sag=(-1.55, .4), cam=.046, lean=(9.5, 5.5), drag=.015)
+
+
 class Pretend:
     """The same, made of sim.py's arm and drawn pictures, with its own clock (faster than real time). The ball is put down by a pretend hand."""
     LATE = .118                          # s, the pretend camera's delay: what `measure` should find
 
-    def __init__(self, colour, folder, look=True, seed=0, flip=False, **p):
+    def __init__(self, colour, folder, look=True, seed=0, flip=False, reach=0.0, joint=None, **p):
+        self.joint, self.turn = joint and [np.array(j, float) for j in joint], np.zeros(2)      # joint: see SPRUNG; None: joints without weight, which cannot overshoot
+        self.reach, self.rate, self.lift, self.up = reach, 0.0, 0.0, 0.0                    # reach: cm from the wrist's axis to the paddle's middle. A quick tilt throws the ball (27 Dec 2026)
         self.rng = np.random.default_rng(seed); self.p = {k: v[0] for k, v in sim.arms(1, self.rng, **(dict(cam=self.LATE, lost=.01, sag=(-1.2, .5)) | p)).items()}
         self.t = 0.0; self.q = np.zeros(2); self.moving = np.zeros(2, bool); self.goals = [(0.0, np.zeros(2))]; self.x = None; self.v = np.zeros(2); self.pad = see.pretend_paddle(); self.look = look
         self.back = cv2.GaussianBlur((np.random.default_rng(5).random((90, 160, 3)) * 255).astype(np.uint8), (0, 0), 4); self.back = cv2.normalize(cv2.resize(self.back, (see.W + 200, see.H + 200)), None, 20, 110, cv2.NORM_MINMAX)
@@ -155,12 +162,28 @@ class Pretend:
 
     def step(self, dt):
         p = self.p; self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - p["bus"] or s == 0.0)
-        pull = goal - self.q + p["sag"]; self.moving = np.where(self.moving, np.abs(pull) > p["rub"], np.abs(pull) > p["rub"] * p["stick"])
-        self.q = self.q + np.sign(pull) * np.maximum(0, np.abs(pull) - p["rub"]) * self.moving * (1 - np.exp(-dt / p["lag"]))
+        was = self.q[0]; pull = goal - self.q + p["sag"]
+        if self.joint:
+            w, z, most = self.joint; v = self.turn; stuck = np.abs(pull) <= p["rub"] * p["stick"]; to = np.where(v != 0, np.sign(v), np.sign(pull)); new = v + dt * (w * w * (pull - p["rub"] * to) - 2 * z * w * v)
+            self.turn = np.clip(np.where(stuck & ((v == 0) | (new * v < 0)), 0, new), -most, most); self.q = self.q + self.turn * dt
+        else:
+            self.moving = np.where(self.moving, np.abs(pull) > p["rub"], np.abs(pull) > p["rub"] * p["stick"])
+            self.q = self.q + np.sign(pull) * np.maximum(0, np.abs(pull) - p["rub"]) * self.moving * (1 - np.exp(-dt / p["lag"]))
+        r = np.deg2rad(self.q[0] - was) / dt; r = self.rate + (r - self.rate) * dt / .015; push = (r - self.rate) / dt; self.rate = r       # also while a hand holds the ball, or letting go looks like a jerk
         if self.hand:
             self.x, self.v = self.hand(self.t), np.zeros(2)
         elif self.x is not None:
-            d = ROLL * (self.q + p["lean"]) * (-1 if self.flip else 1); s = np.linalg.norm(self.v); h = ROLL * 57.3 * p["drag"]
+            d = ROLL * (self.q + p["lean"]) * (-1 if self.flip else 1); hold = 1.0
+            if self.reach:
+                g = 981 - (self.reach + self.x[0]) * push                                    # the paddle goes down with the far edge
+                if g < 0 or self.up > 0:                     # in the air: nothing steers it
+                    self.lift -= g * dt; self.up += self.lift * dt; hold = 0.0
+                    if self.up <= 0:
+                        self.up = 0.0; self.lift = -.75 * self.lift if self.lift < -8 else 0.0; self.up = 1e-6 if self.lift > 0 else 0.0
+                else:
+                    self.lift = 0.0; hold = g / 981
+                d = d * hold + np.array([.6 * (self.reach + self.x[0]) * r * r * (hold > 0), 0])
+            s = np.linalg.norm(self.v); h = ROLL * 57.3 * p["drag"]
             self.v = np.zeros(2) if s < h * dt * 1.5 and np.linalg.norm(d) < h else self.v + (d - h * (self.v / s if s > 1e-6 else d / max(np.linalg.norm(d), 1e-6))) * dt
             self.x = self.x + self.v * dt
             if np.linalg.norm(self.x) > 7.6:
@@ -198,8 +221,8 @@ class Pretend:
 class Loop:
     """Calls `decide(k, t, tilt, picture or None)` 100 times a second; it returns the goal (deg from level). Limits every goal, writes everything down."""
 
-    def __init__(self, world):
-        self.w, self.log, self.last, self.shown, self.slow = world, [], np.zeros(2), 0, 0
+    def __init__(self, world, most=MOST):
+        self.most = most; self.w, self.log, self.last, self.shown, self.slow = world, [], np.zeros(2), 0, 0
 
     def run(self, decide, seconds):
         w = self.w; t0 = w.now(); k = 0; far = 0
@@ -210,7 +233,7 @@ class Loop:
             goal = decide(k, t, tilt, new)
             if goal is None:
                 break
-            goal = np.clip(np.clip(goal, self.last - JUMP, self.last + JUMP), -MOST, MOST); self.last = goal
+            goal = np.clip(np.clip(goal, self.last - JUMP, self.last + JUMP), -self.most, self.most); self.last = goal
             far = far + 1 if np.abs(goal - tilt).max() > 9 else 0
             if far > 40:
                 raise Stop(f"the wrist does not follow: asked {goal.round(1)}, is at {tilt.round(1)} deg")

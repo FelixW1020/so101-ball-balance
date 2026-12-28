@@ -85,10 +85,23 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 - **The paddle drooped about 2.5 deg more during the round** (photos before and after). It needs a brace.
 - **Depth camera** (Felix's idea). The Astra on the tripod also measures distance; Orbbec's own driver does not support it on a Mac, `depth.py` speaks to it directly. Paddle against table: 7.9 deg forward, 4.4 deg left, the same to 0.2 deg from
   6 pictures to the next. Sideways that fits the rolls. Forward it says about 5 deg more than the rolls do; the film from the tripod sides with the rolls. Not explained: the camera looks 51 deg off straight down, or the table is not level.
-  Not used for steering until that is known.
+  Not used for steering until that is known. *(Solved the same evening, see the next section: the depth camera was right.)*
 
 ![Where the ball went: over the arm's left edge](docs/falls_1227.png)
 ![The depth picture](docs/depth_1227.png)
+
+## 27 Dec 2026, 18:57: second round of `feel.py`, the arm bounced
+
+- **What happened:** the wrist swung between -19 and +14 deg and threw the ball. 27 times on the paddle, half a second each. Felix: "i don't need you to bounce the arm, i need you to just balance the ball from rolling around".
+- **Two helpers looked for the cause,** one at the film, one at the joints. What they found, checked again by me where it says so:
+  1. *The ball was seen in the wrong place.* 47 of 48 pictures looked at show the right thing circled, but about 3 cm too near the hand. The paddle in the model was 8 % too small: 13.3 cm wide; the depth camera says 14.3 (checked).
+  2. *A ball still in the hand, over the paddle, was taken for one lying on it.* Lowering it looked like a fast roll, and the arm threw itself against it (checked in the pictures at 15.1 s). About 12 % of the reports.
+  3. *The wrist overshoots.* It behaves like a spring (17 rad/s, damping 0.47), not like the slow joint in the pretend arm, which swung 3 deg where the real one swung 33. With the fitted joint it swings 34 (`balance.SPRUNG`).
+- **I was wrong about the depth camera** (above: "5 deg too much forward"). With the right paddle size the rolls say 8.7 to 9.6 deg forward and 4.6 to 5.7 to the left; the depth camera had said 9.8 and 5.4. The paddle droops by about 10 deg in the jaws.
+- **Now:** the right size; a ball counts only once it lies on the red (under 0.6 cm, 3 pictures); small slow pushes, 2 deg at most while a hand is in the picture; the depth camera measures the lean before every round.
+  Pretend arm that overshoots, ball carried in by hand, lean guessed 3 deg wrong: swing 4.3 deg and no fall in 12, the old steering 14.3 deg and 3 falls in 15. With the lean 4.5 deg wrong the first ball falls and the second stays.
+
+![The ball in the hand, taken for a ball on the paddle](docs/in_the_hand_1227.jpg)
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.

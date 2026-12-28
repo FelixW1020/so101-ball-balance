@@ -1,19 +1,20 @@
 {
  "f": 314.7,
- "a": 8.0,
- "b": 6.63,
- "e": 4.97,
+ "a": 8.64,
+ "b": 7.16,
+ "e": 5.368,
  "pose": [
   14.528,
   0.717,
-  4.75,
-  -1.547,
-  19.323,
+  5.13,
+  -1.671,
+  20.869,
   -4.817
  ],
  "lean": [
-  4.4,
-  4.0
+  9.3,
+  5.4
  ],
- "from_": "27 Dec 2026, evening: pose from a picture after the first round of feel.py, lean from the ball's 14 clean rolls in the last 90 s of it (line fit +4.4/+3.3, the filter's own +4 to 5/+4 to 5). The older value (0.4/2.2 at another pose) came from a single roll and was wrong"
+ "from_": "27 Dec 2026, evening: pose from a picture after the first round of feel.py. Lean: depth camera 9.8/5.4 (paddle against table, minus the joints' own tilt), the ball's rolls with the right paddle size 8.7 to 9.6/4.6 to 5.7",
+ "size_from": "27 Dec 2026: the depth camera saw the blade 14.3 cm wide; the first fit had said 13.3. The ball's size in the picture asked for the same 8 %"
 }
