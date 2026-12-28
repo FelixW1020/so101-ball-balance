@@ -81,6 +81,19 @@ class Hand:
         return self.angle
 
 
+class OneSided:
+    """The hand behind the wrist as the film of three rounds of 28 Dec 2026 shows it (better than Hand): pushed up it is stiff (kn), pulled down quicker than it sinks by itself it is almost loose:
+    the pull stays under F + k2 * stretch. kn, kp, k2: 1/s2, F: deg/s2, c: 1/s, x: a part that slips after sl deg. share: how much of the wrist's jerk it misses"""
+    FOUND = dict(kn=569.0, kp=702.0, F=1031.0, k2=105.0, c=4.2, x=0.0, sl=1.0, share=.98); SLIPS = dict(kn=470.0, kp=600.0, F=580.0, k2=140.0, c=3.15, x=120.0, sl=2.5, share=.98)      # both fit, one with a part that slips
+
+    def __init__(self, q, **k):
+        self.k = self.FOUND | k; self.p = self.angle = q; self.pv = self.speed = self.s = 0.0
+
+    def step(self, q, v, h):
+        k = self.k; e = q - self.p; f = k["kn"] * e if e < 0 else k["F"] * (1 - math.exp(-e * k["kp"] / k["F"])) + k["k2"] * e; self.s = min(max(self.s, e - k["sl"]), e + k["sl"]); f += k["x"] * (e - self.s)
+        self.pv += h * (f + k["c"] * (v - self.pv)); self.p += h * self.pv; self.angle = q - k["share"] * (q - self.p); self.speed = v - k["share"] * (v - self.pv); return self.angle
+
+
 class Wrist:
     def __init__(self, flex=0.0, roll=0.0, goal=None, home=(FLEX["home"], ROLL["home"]), dt=.001, **kw):
         """flex, roll: deg from level where it stands. goal: the goals it was given last. home: see 6 above"""
