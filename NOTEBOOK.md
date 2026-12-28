@@ -179,6 +179,13 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - **`drops.py`, the first measurement:** paddle level and still, ball dropped five times. The sound gives the bounciness (each flight lasts e times the one before), the film gives how often a flying ball is found and whether it falls at 981 cm/s2, which tests the lens number. On made-up data it finds e = 0.80 and 984 cm/s2. Not yet run on the arm.
 - I had taken "Realtek USB2.0 Audio" for the wrist camera's microphone. It is the audio jack of the dock; the wrist camera has none. Felix's doubt about the microphone found it before the test ran. Now: the depth camera's own microphones, on the tripod.
 
+## 27 Dec 2026, 21:10: the bouncing controller, on the pretend arm only
+
+- `bounce.py` decides 100 times a second where the two wrist joints go (0.08 ms a decision). 60 pretend drops of 15 s each: at 6 cm a median of 69 bounces in a row, 97 % still going at the end; with every unknown bad at once a median of 8, 23 % still going.
+- What hurts most by itself: a paddle that gives in the grip. 3 deg per g: 90 % still going; 6 deg per g: 17 %. So the paddle has to be braced before the first strokes.
+- Not solved: a hand waving the ball starts strokes in 20 % of tries; the paddle can overshoot its planned 28 cm/s to about 39; the change from bouncing to `feel.py`'s balancing is untested.
+- Order for the real arm: drops on the still paddle (`drops.py`), strokes without a ball, tilting only, one stroke, three strokes.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

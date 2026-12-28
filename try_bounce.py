@@ -1,0 +1,109 @@
+"""Drops balls on a pretend paddle and lets bounce.Bouncer play. The arm, ball and camera here are written apart from the class. Nothing touches hardware.
+    $PY try_bounce.py CASE [height] [runs] [seconds] [first seed] [key=value for Bouncer ...]      CASE: normal, worse, whole, off3, worsewhole or a name in ONE"""
+import json
+import math
+import sys
+import time
+
+sys.dont_write_bytecode = True
+P = __file__.rsplit("/", 1)[0] if "/" in __file__ else "."; sys.path.insert(1, P)
+import numpy as np  # noqa: E402
+import see  # noqa: E402
+import bounce as BB  # noqa: E402
+from bounce import Bouncer, D, G  # noqa: E402
+
+d = json.load(open(P + "/shape.json")); SH = see.Shape(*(d[k] for k in "fabe")); POSE = d["pose"]
+NORMAL = dict(e=(.75, .85), e_sc=.02, lean_off=1.0, lean_sd=1.0, slow=1.0, model=.1, rub=1.0, cam=0.0, camj=.003, size=.015, bias=.01, px=.4, lens=1.0, lost=.03, give=1.0, grip=(.4, .7), kick=.3, dome=.1, creep=.5, off=1.5, drop=(5, 10), push=4.0, need=0.0, dead=.008)
+WORSE = NORMAL | dict(e=(.70, .90), e_sc=.03, lean_off=2.0, slow=.7, rub=1.4, cam=.015, size=.03, lens=1.1, lost=.10, give=3.0, dome=.17, off=2.0)
+CASES = dict(normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
+CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
+ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
+CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
+
+
+def view(lens):
+    """The camera has another lens than believed: what the outline fit makes of it -> true and believed paddle"""
+    if lens == 1:
+        p = SH.paddle(POSE); return p, p
+    true = see.Shape(SH.f * lens, SH.a, SH.b, SH.e); x, _ = SH.fit(true.drawn(POSE), POSE); return true.paddle(POSE), SH.paddle(x)
+
+
+def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
+    """drops: the same arm and Bouncer play that many balls; only the last one counts (the earlier ones are taken away after 4 s)"""
+    early = []
+    c = CASES[case]; g = np.random.default_rng(seed); U = lambda a, b: float(g.uniform(a, b)); true, pad = view(c["lens"]); n = np.cross(true.fwd, true.left); n = -n if n[1] > 0 else n; O, FW, LF, UP = (np.array(v, float) for v in (true.o, true.fwd, true.left, n))
+    lean = np.array([U(7, 12), U(3.5, 6.5)]); a = U(0, 2 * np.pi); off = c["lean_off"] * (1.0 if case.startswith("worse") or case == "1lean" else U(0, 1)); guess = lean + off * np.array([math.cos(a), math.sin(a)]); joint = []
+    for w, z, rub, sag, brk, top in ((21.0, .62, .62, -1.1, 1.34, 215.0), (28.0, .85, .51, .8, 1.2, 120.0)):
+        joint.append([w * c["slow"] * U(1 - c["model"], 1 + c["model"]), z * U(.8, 1.2), rub * c["rub"] * U(.8, 1.2), sag + U(-.3, .3), brk, top])
+    e0, grip, give = U(*c["e"]), U(*c["grip"]), U(.5, 1) * c["give"]; wn = math.sqrt(9.81 / (.10 * max(give, .15) * D)); late = .046 + c["cam"] + U(-1, 1) * c["camj"]; bias = 1 + float(g.normal(0, c["bias"])); creep = U(0, 1) * c["creep"] / 60
+    q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
+    r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); X = np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])]); V = np.zeros(3); s = np.zeros(2); hand = U(1.0, 1.4); free = False; f0 = -lean[0]
+    dt = .001; t = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
+    zp = lambda x, y: -22.035 * (q[0] - f0) * D - 8 * dyn * D - x * (q[0] + lean[0] + c["dome"] * x + creep * t + dyn) * D - y * (q[1] + lean[1] + c["dome"] * y) * D
+    i = -1; begun = hand; over = None
+    def fresh():
+        r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); return np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])])
+    while True:
+        i += 1; t = i * dt
+        if over is None and t > hand + (secs if drops == 1 else 4.0):
+            over = "still going"
+        if over:
+            why = over; over = None
+            if drops == 1:
+                break
+            drops -= 1; early.append(hits); X, V, s, hand = fresh(), np.zeros(3), np.zeros(2), t + U(1.0, 1.4); hits, why, tops, near, hitw, wrong, peak, pics = 0, "still going", [], [], [], [], 0.0, []; b.again()
+        while len(goals) > 1 and goals[1][0] <= t - c["dead"]:
+            goals.pop(0)
+        u = goals[0][1:] if goals[0][0] <= t - c["dead"] else u
+        for k in (0, 1):
+            w, z, rub, sag, brk, top = joint[k]; pull = u[k] - q[k] + sag
+            if v[k] == 0 and abs(pull) <= rub * brk:
+                continue
+            nv = v[k] + dt * (w * w * (pull - rub * math.copysign(1, v[k] or pull)) - 2 * z * w * v[k]); nv = 0.0 if nv * v[k] < 0 and abs(pull) <= rub * brk else min(max(nv, -top), top); v[k] = nv; q[k] += nv * dt
+        w0 = -22.035 * v[0] * D; acc = (w0 - wo) / dt; wo = w0; dynv += dt * (wn * wn * (min(max(acc, -4000), 4000) / G * give - dyn) - .3 * wn * dynv); dyn += dt * dynv; peak = max(peak, abs(w0)) if t > 1 else 0.0
+        if t < hand:
+            X[2] += U(-1, 1) * .003; Xz = X
+        else:
+            X += V * dt; V[2] -= G * dt; h = zp(X[0], X[1])
+            if X[2] < h:
+                hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - .0002 * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
+                th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3
+                tops.append(V[2] ** 2 / 2 / G); near.append((t, X[0], X[1])); hitw.append((w0, *(th / D)))
+                if b.next and trace is None and hits > 2:
+                    wrong.append((b.ends - t if b.plan else 0))
+                if (X[0] / 7.0) ** 2 + (X[1] / 7.2) ** 2 > 1:
+                    hits -= 1; over = "off the " + ("far edge" if X[0] > abs(X[1]) else "near edge" if -X[0] > abs(X[1]) else "side"); continue
+                if V[2] - w < 12:
+                    over = "came to rest"; continue
+            if X[2] < -6:
+                over = "missed the paddle"; continue
+        if t >= nextpic:
+            nextpic += 1 / 30; Ph, R = (q[0] + lean[0]) * D, (q[1] + lean[1]) * D; z0 = X[2] + 22.035 * (q[0] - f0) * D; hh = z0 + X[0] * Ph + X[1] * R; C = O + FW * (X[0] - z0 * Ph) + LF * (X[1] - z0 * R) + UP * hh
+            uu, vv, rr = 320 + true.f * C[0] / C[2], 180 + true.f * C[1] / C[2], true.f * 2 / C[2]; ok = g.random() > c["lost"] and vv > rr * c["need"] and rr < 60; blur = abs(V[2]) * .004 * true.f / 15
+            pics.append((t + late, None if not ok else (uu + g.normal(0, c["px"]), vv + g.normal(0, c["px"] + .1 * blur), rr * bias * (1 + g.normal(0, c["size"])))))
+        if i % 10 == 0:
+            pic = None
+            while pics and pics[0][0] <= t:
+                p = pics.pop(0); pic = p[1] and (p[0], *map(float, p[1]))
+            enc = [round(k / .0879) * .0879 for k in q]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, *go))
+            assert i == 0 or all(abs(x - y) <= BB.STEP + .1 for x, y in zip(go, lastu)); lastu = go
+            if trace is not None:
+                trace.append((t, X[0], X[1], X[2], zp(X[0], X[1]), q[0], b.ref[0][0], go[0], b.now[0][0] if b.now else np.nan, b.now[1][0] if b.now else np.nan, b.now[2][0] if b.now else np.nan, q[1], b.ref[1][0], b.lean[0] - lean[0], b.lean[1] - lean[1], b.e - e0, hits, b.hits))
+            if b.over:
+                over = b.why
+            if b.phase == "wait" and t > hand + 1.2:
+                over = "the drop was not noticed"
+    return dict(hits=hits, why=why, tops=tops, near=near, w=hitw, ticks=ticks, peak=peak, lean=np.array(b.lean) - lean, e=b.e - e0, t=t - hand, counted=b.hits, left=(X.copy(), V.copy()), early=early, timing=wrong, b=b)
+
+
+def show(case, R, name=""):
+    n = np.array([r["hits"] for r in R]); go = np.array([r["why"] == "still going" for r in R]); T = np.concatenate([r["tops"][3:] or [np.nan] for r in R]); xy = np.concatenate([np.array(r["near"])[1:, 1:] if len(r["near"]) > 1 else np.zeros((0, 2)) for r in R]); tk = np.concatenate([r["ticks"] for r in R]); why = {}
+    for r in R:
+        k = r["why"].split(":")[0]; k = "too high" if k.endswith("cm high") and not k.startswith("hits") else "too low" if k.startswith("hits") else k; why[k] = why.get(k, 0) + 1
+    tm = np.concatenate([r["timing"] or [0] for r in R])
+    print(f"{case} {name}: bounces median {np.median(n):.0f}, 10 % {np.quantile(n, .1):.0f}, worst {n.min()}; still going {go.mean():.0%}; height {np.nanmean(T):.1f}+-{np.nanstd(T):.1f}; off middle {np.sqrt((xy ** 2).mean(0)).round(1)}; stroke {1000 * np.mean(tm):+.0f}+-{1000 * np.std(tm):.0f} ms; lean off {np.abs([r['lean'] for r in R]).mean(0).round(1)}; paddle up to {max(r['peak'] for r in R):.0f} cm/s; tick {1000 * np.median(tk):.2f} ms, worst {1000 * tk.max():.1f} | " + ", ".join(f"{v} {k}" for k, v in sorted(why.items(), key=lambda q: -q[1])), flush=True)
+
+
+if __name__ == "__main__":
+    a = [x for x in sys.argv[1:] if "=" not in x]; kw = {k: eval(v) for k, v in (x.split("=") for x in sys.argv[1:] if "=" in x)}; case = a[0]; h, n, secs, s0 = (float(a[i]) if len(a) > i else z for i, z in ((1, 6.0), (2, 40), (3, 15.0), (4, 0)))
+    show(case, [one(int(s0) + i, case, secs, height=h, **kw) for i in range(int(n))], f"{h:g} cm {kw or ''}")
