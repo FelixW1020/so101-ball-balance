@@ -4,11 +4,12 @@
     $PY juggle.py swing --i-may-move-the-arm      # no ball: twelve strokes, from 10 to 25 cm/s. Does the wrist do what it is told, does the paddle stay put?
     $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. It showed how late the wrist is; lifting the limit changed nothing
     $PY juggle.py air   --i-may-move-the-arm      # no ball: the arm moves, the ball is made up and bounces off the paddle as it really moves. --e .81: on a livelier paddle
+    $PY juggle.py stiff --i-may-move-the-arm      # no ball: small quick tilts with the wrist motor as stiff as always (32), at 48 and at 64. How quickly does it follow then, does it tremble?
     $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
     $PY juggle.py go    --i-may-move-the-arm      # until it falls
-    options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick()) [--old] (without the strokes tried on the wrist model)
+    options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick()) [--old] (without looking ahead) [--stiff 64] (the wrist motor's stiffness for this round; put back to 32 afterwards)
     $PY juggle.py test                            # on a pretend arm
     $PY juggle.py runs/<folder>                   # the numbers of a round again
 
@@ -34,7 +35,8 @@ from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
 
 STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={}, air={})
 REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0, room=1.0)      # room: the depth camera's lean was right to .6 deg, what was learned from one ball to the next went up to 6 deg wrong. the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
-PLANNED = REAL | dict(servo=True, margin=0.0, dull=.002, grow=1.3, lead=.012, e0=.71)      # strokes tried on the wrist model two hits ahead (swing.py), the paddle gives back less of a faster ball. `--old`: without
+PLANNED = REAL | dict(servo="ahead", margin=0.0, dull=.002, lead=.012, e0=.66, plan=dict(aim=2.5, doubt=.3))      # wrist and ball planned together, four hits ahead (ahead.py), the ball 2.5 cm beyond the middle, where the same turn lifts more; the paddle gives back less of a faster ball. `--old`: without
+HEIGHT = 4.5                                                         # cm: low hops need the least from this wrist
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
 EVERY, WIND = 1.3, .22                                               # s from stroke to stroke; s a stroke takes: the time between two hits at 6 cm
 
@@ -48,7 +50,7 @@ def swing(b, t, speed):
 class Air:
     """A ball that is not there. It falls on the paddle as the encoders show it, and the camera's pictures of it are made up, 46 ms late like real ones"""
 
-    def __init__(self, pad, lean, e=.71, dull=.002, seed=1):
+    def __init__(self, pad, lean, e=.66, dull=.002, seed=1):
         self.pad, self.lean, self.e, self.dull, self.g = pad, np.array(lean, float), e, dull, np.random.default_rng(seed); n = np.cross(pad.fwd, pad.left); self.up = -n if n[1] > 0 else n; self.t = self.q = None; self.next = 0.0; self.shots = []; self.hits = 0; self.drop(3.0)
 
     def drop(self, at):
@@ -64,7 +66,7 @@ class Air:
                 if now > self.from_:
                     X = self.X = self.X + self.V * dt; self.V[2] -= G * dt; h = -22 * (p[0] - f0) * D - X[0] * P - X[1] * R
                     if X[2] < h and np.hypot(*X[:2]) < 7.2:
-                        w = -22 * v[0] * D; vr = w - self.V[2]; e = np.clip(self.e - self.dull * (vr - 100) + self.g.normal(0, .015), .3, .95); self.V[:2] = .6 * self.V[:2] + (1 + e - .5) * vr * np.array([P, R]); self.V[2] = w + e * vr; self.X[2] = h + 1e-3; self.hits += 1
+                        w = -(22 + X[0]) * v[0] * D; vr = w - self.V[2]; e = np.clip(self.e - self.dull * (vr - 100) + self.g.normal(0, .015), .3, .95); self.V[:2] = .6 * self.V[:2] + (1 + e - .5) * vr * np.array([P, R]); self.V[2] = w + e * vr; self.X[2] = h + 1e-3; self.hits += 1
                 if now >= self.next:
                     self.next = max(self.next + 1 / 30, now); x = self.X; z0 = x[2] + 22 * (p[0] - f0) * D; C = self.pad.o + self.pad.fwd * (x[0] - z0 * P) + self.pad.left * (x[1] - z0 * R) + self.up * (z0 + x[0] * P + x[1] * R); uv = 320 + self.pad.f * C[0] / C[2], 180 + self.pad.f * C[1] / C[2], self.pad.f * 2 / C[2] * self.g.normal(1, .015); self.shots.append((now + .046, uv if uv[1] > 5 and x[2] > -8 else None))
         self.t, self.q = t, q
@@ -116,6 +118,50 @@ def swings(log, out, reach=22.0):
         T, v = t[m], -np.gradient(np.convolve(np.pad(q[m], 2, "edge"), np.ones(5) / 5, "valid"), t[m]) * reach * D; before = q[(t > s["ends"] - .6) & (t < s["ends"] - .3)]
         rows.append((s["speed"], np.interp(s["ends"], T, v), v.max(), 1000 * (T[v.argmax()] - s["ends"]), np.interp(s["ends"], t, q) - before.mean()))
     return np.array(rows).reshape(-1, 5)
+
+
+def stiffen(bus, to, say=print):
+    """The stiffness (P gain) of the wrist's flex motor: 32 as always, up to 64. The motor forgets it when it loses power (its lock is on)"""
+    to = int(min(max(to, 16), 64))
+    for _ in range(5):
+        try:
+            bus.sync_write("P_Coefficient", {"wrist_flex": to}, normalize=False, num_retry=3); got = int(bus.sync_read("P_Coefficient", ["wrist_flex"], normalize=False, num_retry=3)["wrist_flex"])
+            if got == to:
+                say(f"wrist flex motor: stiffness {to}"); return True
+        except Exception as e:  # noqa: BLE001
+            say(f"wrist flex motor: {e}")
+        time.sleep(.02)
+    say(f"THE WRIST FLEX MOTOR DID NOT TAKE THE STIFFNESS {to}"); return False
+
+
+def nudges(L, lean, sizes=(3.0, 5.0)):
+    """a second still, then quick tilts of flex from level and back -> log rows. Raises Stop if the wrist trembles"""
+    level = np.array([-lean[0], -lean[1]]); plan = [(1.0 + .8 * i + (.35 if back else 0), 0.0 if back else s) for i, s in enumerate([v * k for v in sizes for k in (1, -1)]) for back in (False, True)]; a = len(L.log); L.last = level.copy(); seen = []
+
+    def decide(k, now, tilt, pic):
+        seen.append(tilt[0]); goal = level.copy()
+        if .5 < now < 1.0 and np.ptp(seen[-40:]) > 1.2:
+            raise B.Stop("the wrist trembles")
+        for at, to in plan:
+            if now >= at:
+                goal[0] = level[0] + to
+        return goal
+    L.run(decide, 1.0 + .8 * len(sizes) * 2 + .4); return np.array(L.log[a:])
+
+
+def follows(rows):
+    """the wrist model's lag (s) and friction (deg) that fit the quick tilts best -> (rms deg, lag, friction, zero), trembling while still (deg)"""
+    t, q, g = rows[:, 0], rows[:, 1], rows[:, 3]; still = (t > .5) & (t < 1.0); best = (9.0,); use = t > .8
+    for lag in (.008, .010, .0115, .013, .0155, .018, .0215, .026, .031, .037):
+        for rub in (.25, .4, .55, .7, .9):
+            for home in np.arange(-1.6, 1.3, .4):
+                j = WM.Joint(**(WM.FLEX | dict(lag=lag, rub=rub, home=home)), at=q[0], goal=g[0], dt=.002); out = np.empty(len(t)); out[0] = q[0]
+                for i in range(1, len(t)):
+                    for _ in range(max(1, round((t[i] - t[i - 1]) / .002))):
+                        j.step(g[i - 1])
+                    out[i] = j.angle
+                e = float(np.sqrt(np.mean((out - q)[use] ** 2))); best = min(best, (e, lag, rub, round(float(home), 1)))
+    return best, float(np.std(q[still]))
 
 
 def flicks(L, lean, t0=.6):
@@ -190,16 +236,29 @@ def main(a):
         seconds = 2.5 + EVERY * (len(SPEEDS) + 1)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, signal.default_int_handler)
-    folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = False; out = []; play.notes = np.zeros(0)
+    folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = firm = False; out = []; play.notes = np.zeros(0)
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
-        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5), 4, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .71), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0) if step == "air" else None
+        if "--stiff" in a and step != "stiff":
+            firm = True; k = float(np.clip(opt("--stiff", 32), 32, 64)); WM.FLEX |= dict(lag=WM.FLEX["lag"] * 32 / k, rub=WM.FLEX["rub"] * 32 / k)
+            if not stiffen(world.arm.bus, k):
+                raise B.Stop("the wrist motor keeps its stiffness")
+        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5 if "--old" in a or step == "swing" else HEIGHT), 3, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .66), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0) if step == "air" else None
         if "--quick-wrist" in a:
             fast = True
             if not quick(world.arm.bus, True):
                 raise B.Stop("the wrist motors keep their limit")
         if step == "swing":
             world.speak("Swinging without a ball. Hands away.")
+        elif step == "stiff":
+            world.speak("Small quick tilts without a ball. Hands away."); firm = True; done = {}
+            for k in (32, 48, 64):
+                if not stiffen(world.arm.bus, k):
+                    raise B.Stop("the wrist motor keeps its stiffness")
+                done[k] = nudges(L, lean); np.savez(folder / f"stiff_{k}.npz", log=done[k])
+            stiffen(world.arm.bus, 32)
+            for k, r in done.items():
+                (err, lag, rub, home), shake = follows(r); print(f"stiffness {k}: lag {1000 * lag:.0f} ms, friction {rub:.2f} deg, zero {home:+.1f} (the model fits to {err:.2f} deg); trembles {shake:.2f} deg when still")
         elif step == "flick":
             world.speak("Quick tilts without a ball. Hands away."); R = []
             for fast in (False, True):
@@ -213,7 +272,7 @@ def main(a):
         else:
             import drops
             mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle.")
-        if step != "flick":
+        if step not in ("flick", "stiff"):
             play(world, b, step, seconds, L, out=out, air=air)              # filled as it goes: a round stopped by hand keeps its balls
         if step == "swing":
             time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
@@ -230,9 +289,11 @@ def main(a):
                 mic.terminate(); mic.wait(3)
         if fast:
             quick(world.arm.bus, False)
+        if firm:
+            stiffen(world.arm.bus, 32)
         if world:
             world.close(); print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
-    if L and len(L.log) > 100 and step != "flick":
+    if L and len(L.log) > 100 and step not in ("flick", "stiff"):
         report(folder)
 
 
@@ -262,7 +323,7 @@ class Toy:
             if v == 0 and abs(pull) < 1.3 * rub:
                 continue
             nv = v + dt * (w * w * (pull - rub * np.sign(v or pull)) - 2 * z * w * v); self.v[i] = 0.0 if nv * v < 0 and abs(pull) < 1.3 * rub else nv; self.q[i] += self.v[i] * dt
-        P, R = (self.q + self.lean) * D; w = -22 * self.v[0] * D
+        P, R = (self.q + self.lean) * D; w = -(22 + (self.X[0] if self.X is not None else 0)) * self.v[0] * D
         if self.X is not None and self.t > self.free:
             self.X = self.X + self.V * dt; self.V[2] -= G * dt; h = -22 * (self.q[0] - self.f0) * D - self.X[0] * P - self.X[1] * R
             if self.X[2] < h:
@@ -299,17 +360,21 @@ def test(quiet=True):
             w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, height=6.5, **REAL, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
-    for step, e, least in (("one", .71, 3), ("go", .71, 4), ("go", .84, 12), ("air", .71, 4), ("air", .84, 12)):      # the strokes tried on the wrist model, on a wrist that follows it
-        H, S, far, jump, slow = [], [], 0, 0, []
+    asis = dict(WM.FLEX)
+    for step, k, least in (("one", 1, 3), ("go", 1, 6), ("air", 1, 6), ("go", 2, 10), ("air", 2, 10)):      # looking ahead, on a wrist that follows the wrist model; k: how much stiffer
+        H, S, far, jump, slow, e = [], [], 0, 0, [], .66; WM.FLEX |= dict(lag=asis["lag"] / k, rub=asis["rub"] / k)
         for seed in range(2):
-            w = Toy(pad, lean, seed, e, True); w.free = 1e9 if step == "air" else w.free; L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), height=6.5, **PLANNED | dict(e0=e) | STEPS[step]); tick = b.tick
+            w = Toy(pad, lean, seed, e, True); w.free = 1e9 if step == "air" else w.free; L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), height=HEIGHT, **PLANNED | dict(e0=e) | STEPS[step]); tick = b.tick
 
             def timed(*x, tick=tick):
                 c = time.perf_counter(); r = tick(*x); slow.append(1000 * (time.perf_counter() - c)); return r
             b.tick = timed; out = play(w, b, step, 9.0, L, say, air=Air(pad, lean, e, seed=seed) if step == "air" else None); H += [o["hits"] for o in out]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = max(jump, np.abs(np.diff(q[:, 3:5], axis=0)).max()); far = max(far, np.abs(q[:, 3:5] + w.lean).max())
         ok = len(H) and max(H) >= least and jump <= 2.01 and far < 9.5 and (step != "one" or max(S) <= 1); good &= bool(ok)
-        print("ok  " if ok else "FAIL", f"planned {step}, bounciness {e}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most; thinking {np.mean(slow):.1f} ms, 99 % under {np.quantile(slow, .99):.1f}, worst {max(slow):.1f}")
-    w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 300 for k in r.values() for v in k) and off < 6.5; good &= ok
+        print("ok  " if ok else "FAIL", f"looking ahead, {step}, wrist x{k}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most; thinking {np.mean(slow):.1f} ms, 99 % under {np.quantile(slow, .99):.1f}, worst {max(slow):.1f}")
+    for k in (1, 2):
+        WM.FLEX |= dict(lag=asis["lag"] / k, rub=asis["rub"] / k); w = Toy(pad, lean, 3, .66, True); w.free = 1e9; r = nudges(B.Loop(w, 24.0), lean); WM.FLEX |= asis; (err, lag, rub, home), shake = follows(r); ok = abs(lag * k / asis["lag"] - 1) < .25 and err < .25; good &= ok
+        print("ok  " if ok else "FAIL", f"stiff: a wrist with {1000 * asis['lag'] / k:.0f} ms lag and {asis['rub'] / k:.2f} deg friction is found to have {1000 * lag:.0f} ms and {rub:.2f} deg ({err:.2f} deg off)")
+    WM.FLEX |= asis; w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 300 for k in r.values() for v in k) and off < 6.5; good &= ok
     print("ok  " if ok else "FAIL", f"flick: 85 % after {r[0][1]:.0f} and {r[1][1]:.0f} ms; goals within {off:.1f} deg of level")
     class Bus:
         """motors that lose the first `deaf` orders"""
@@ -334,6 +399,6 @@ if __name__ == "__main__":
         sys.exit(not test("-v" not in a))
     if a and Path(a[0]).is_dir():
         report(a[0]); sys.exit()
-    if not a or a[0] not in ("swing", "flick", *STEPS) or "--i-may-move-the-arm" not in a:
+    if not a or a[0] not in ("swing", "flick", "stiff", *STEPS) or "--i-may-move-the-arm" not in a:
         sys.exit(__doc__)
     main(a)

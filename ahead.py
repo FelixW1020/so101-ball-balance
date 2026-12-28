@@ -20,7 +20,7 @@ NG = 9; NP = 2 * NG - 1; d = C.c_double
 
 
 class State(C.Structure):
-    _fields_ = [(n, d) for n in "cap lag rub home f z share extra slip stick pl w q v a va sl g".split()] + [("late", d * 8)] + [(n, d) for n in "bx bvx bs bz bvz y roll reach f0 lean dome e0 dull grip step lo hi want aim h tmax wv wup wx wvx weff wtilt tick".split()] + [("hits", C.c_int), ("nlate", C.c_int)]
+    _fields_ = [(n, d) for n in "cap lag rub home f z share extra slip stick pl w q v a va sl g".split()] + [("late", d * 8)] + [(n, d) for n in "bx bvx bs bz bvz y roll reach f0 lean dome e0 dull grip step lo hi want aim h tmax wv wup wx wvx weff wtilt tick doubt".split()] + [("hits", C.c_int), ("nlate", C.c_int)]
 
 
 def library():
@@ -34,10 +34,10 @@ LIB = None
 
 
 class Ahead:
-    def __init__(self, q, home=-.4, height=4.5, aim=3.0, room=8.0, step=2.0, hits=4, many=130, rounds=4, first=14, h=.003, dull=.002, grip=.55, dome=0.0, reach=22.0, **weights):
+    def __init__(self, q, home=-.4, height=4.5, aim=3.0, room=8.0, step=2.0, hits=4, many=130, rounds=4, first=7, h=.003, dull=.002, grip=.55, dome=0.0, reach=22.0, **weights):
         global LIB
         LIB = LIB or library(); LIB.again(1); self.f = Follower(WM.FLEX, q, home); F = WM.FLEX; self.room, self.many, self.rounds, self.first = room, many, rounds, first; self.p = self.sd = None; self.last = q; self.cost = 0.0
-        s = self.s = State(cap=WM.CAP, lag=F["lag"], rub=F["rub"], stick=WM.STICK, reach=reach, dome=dome, dull=dull, grip=grip, step=step * 100, want=math.sqrt(2 * 981 * height), aim=aim, h=h, tmax=1.1, hits=hits, nlate=max(1, round(WM.DELAY / h)), tick=.01, **(dict(wv=.01, wup=.004, wx=.15, wvx=.001, weff=.0005, wtilt=0.0) | weights)); s.f, s.z, s.share, s.extra, s.slip = F["arm"]
+        s = self.s = State(cap=WM.CAP, lag=F["lag"], rub=F["rub"], stick=WM.STICK, reach=reach, dome=dome, dull=dull, grip=grip, step=step * 100, want=math.sqrt(2 * 981 * height), aim=aim, h=h, tmax=1.1, hits=hits, nlate=max(1, round(WM.DELAY / h)), tick=.01, **(dict(wv=.01, wup=.004, wx=.15, wvx=.001, weff=.0005, wtilt=0.0, doubt=0.0) | weights)); s.f, s.z, s.share, s.extra, s.slip = F["arm"]
 
     def seen(self, goal, q, dt):
         self.f.seen(goal, q, dt); self.last = goal

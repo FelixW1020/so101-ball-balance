@@ -10,7 +10,7 @@ typedef struct {
     double bx, bvx, bs, bz, bvz, y, roll;                                                            // the ball; how far to the left it lands and the tilt that way, rad
     double reach, f0, lean, dome, e0, dull, grip;                                                    // the paddle
     double step, lo, hi, want, aim, h, tmax;                                                         // limits: deg a second for the goal, lowest, highest; wanted speed after a hit, wanted place, step of the sums, how long
-    double wv, wup, wx, wvx, weff, wtilt, tick; int hits, nlate;                                           // weights
+    double wv, wup, wx, wvx, weff, wtilt, tick, doubt; int hits, nlate;                                           // weights
 } S;
 static const double R = 3.14159265358979 / 180, GR = 981.0;
 
@@ -44,6 +44,12 @@ double run(const S *s, const double *p, double *out) {
     return c;
 }
 
+// the same with the ball `doubt` cm higher and lower than believed: a plan has to be good for both
+static double both(const S *s, const double *p) {
+    if (s->doubt <= 0) return run(s, p, 0);
+    S a = *s; a.bz += s->doubt; double c = run(&a, p, 0); a.bz -= 2 * s->doubt; return .5 * (c + run(&a, p, 0));
+}
+
 static unsigned long long seed = 88172645463325252ULL;
 static double uni(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (seed >> 11) * (1.0 / 9007199254740992.0); }
 static double gauss(void) { return sqrt(-2 * log(uni() + 1e-12)) * cos(6.283185307179586 * uni()); }
@@ -51,12 +57,12 @@ void again(unsigned long long k) { seed = k * 2654435761ULL + 88172645463325252U
 
 // improves p (mean, in place) with spread sd: `rounds` times `many` tries, the best `keep` give the next mean and spread. fixed: how many numbers at the front stay. -> cost of the best
 double better(const S *s, double *p, double *sd, int many, int keep, int rounds, double floor_g, double floor_t) {
-    double (*X)[NP] = malloc(sizeof(double) * NP * many), *C = malloc(sizeof(double) * many), best[NP], bc = run(s, p, 0); int *id = malloc(sizeof(int) * many); memcpy(best, p, sizeof best);
+    double (*X)[NP] = malloc(sizeof(double) * NP * many), *C = malloc(sizeof(double) * many), best[NP], bc = both(s, p); int *id = malloc(sizeof(int) * many); memcpy(best, p, sizeof best);
     for (int r = 0; r < rounds; r++) {
         for (int i = 0; i < many; i++) {
             double wide = i % 5 == 4 ? 2.5 : 1; for (int j = 0; j < NP; j++) X[i][j] = (i % 2 ? best[j] : p[j]) + wide * sd[j] * gauss();
             for (int j = 1; j < NP; j += 2) { double lo = j > 1 ? X[i][j - 2] + .004 : -1; if (X[i][j] < lo) X[i][j] = lo; }
-            C[i] = run(s, X[i], 0); id[i] = i;
+            C[i] = both(s, X[i]); id[i] = i;
         }
         for (int a = 0; a < keep; a++) { int b = a; for (int i = a + 1; i < many; i++) if (C[id[i]] < C[id[b]]) b = i; int t = id[a]; id[a] = id[b]; id[b] = t; }
         if (C[id[0]] < bc) { bc = C[id[0]]; memcpy(best, X[id[0]], sizeof best); }

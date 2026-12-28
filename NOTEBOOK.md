@@ -288,6 +288,14 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - So it is the paddle that takes the energy, not the ball. The table is the best case: a thing held in the jaws gives way a little.
 - A light thing lying on the table would sound like the table. It has to be held by its handle or edge for the test, as the arm would hold it.
 
+## 27 Dec 2026, 23:30: looking ahead, in the simulation, with the paddle as it is
+
+- Felix wants to keep his paddle, so the simulation now has its real bounciness (.66 at 100 cm/s, less for a faster ball). The program of 22:58 then makes 4 hits a ball in it, as on the arm.
+- `ahead.c`, `ahead.py`: wrist and ball are worked out together, four hits ahead, about 500 goal sequences at each tick. The paddle may start back before the hit, and the ball is played 2.5 cm beyond the middle, where the same turn lifts more. 9 to 12 hits instead of 4.
+- What the wrist can give against what the paddle needs, in steady rhythm with 4 cm hops: 1.1 as it is, 1.3 with the ball 4 cm out, 2.0 with the flex motor twice as stiff (P gain 64 instead of 32) as well. The model's lag is 26 ms at P 32 and 54 ms at P 16, so it should halve again.
+- With twice the stiffness 20 to 40 % of the tries still go after 4 s, all disturbances included. Heights, weights and horizons make no clear difference beyond that (10 to 14 tries each).
+- `juggle.py stiff` measures lag, friction and trembling at 32, 48 and 64 on the arm; `--stiff 64` plays with it and puts it back. Not yet run.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
