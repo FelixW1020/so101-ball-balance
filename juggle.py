@@ -3,11 +3,12 @@
     source ~/so101/config.sh
     $PY juggle.py swing --i-may-move-the-arm      # no ball: twelve strokes, from 10 to 25 cm/s. Does the wrist do what it is told, does the paddle stay put?
     $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. It showed how late the wrist is; lifting the limit changed nothing
+    $PY juggle.py air   --i-may-move-the-arm      # no ball: the arm moves, the ball is made up and bounces off the paddle as it really moves. --e .81: on a livelier paddle
     $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
     $PY juggle.py go    --i-may-move-the-arm      # until it falls
-    options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick())
+    options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick()) [--old] (without the strokes tried on the wrist model)
     $PY juggle.py test                            # on a pretend arm
     $PY juggle.py runs/<folder>                   # the numbers of a round again
 
@@ -28,10 +29,12 @@ import numpy as np
 sys.dont_write_bytecode = True
 import balance as B  # noqa: E402
 import see  # noqa: E402
+import wrist_model as WM  # noqa: E402
 from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
 
-STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={})
+STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={}, air={})
 REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0, room=1.0)      # room: the depth camera's lean was right to .6 deg, what was learned from one ball to the next went up to 6 deg wrong. the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
+PLANNED = REAL | dict(servo=True, margin=0.0, dull=.002, grow=1.3, lead=.012, e0=.71)      # strokes tried on the wrist model two hits ahead (swing.py), the paddle gives back less of a faster ball. `--old`: without
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
 EVERY, WIND = 1.3, .22                                               # s from stroke to stroke; s a stroke takes: the time between two hits at 6 cm
 
@@ -42,13 +45,42 @@ def swing(b, t, speed):
     b.plan = [stroke(*k[0], lev[0], -speed / up, -b.ease / up, WIND), stroke(*k[1], lev[1], 0.0, 0.0, WIND)]; b.starts, b.ends, b.aim, b.used = ta, ta + WIND, (99.0, 99.0), None
 
 
-def play(world, b, step, seconds, L, say=print, out=None):
+class Air:
+    """A ball that is not there. It falls on the paddle as the encoders show it, and the camera's pictures of it are made up, 46 ms late like real ones"""
+
+    def __init__(self, pad, lean, e=.71, dull=.002, seed=1):
+        self.pad, self.lean, self.e, self.dull, self.g = pad, np.array(lean, float), e, dull, np.random.default_rng(seed); n = np.cross(pad.fwd, pad.left); self.up = -n if n[1] > 0 else n; self.t = self.q = None; self.next = 0.0; self.shots = []; self.hits = 0; self.drop(3.0)
+
+    def drop(self, at):
+        self.X, self.V, self.from_ = np.array([*self.g.uniform(-1, 1, 2), 9.0]), np.zeros(3), at
+
+    def seen(self, t, q):
+        """the ball until now, with the paddle at q (deg) -> a picture that arrives now, or None"""
+        q = np.array(q, float); got = None
+        if self.t is not None:
+            n = max(1, round((t - self.t) / .001)); dt = (t - self.t) / n; v = (q - self.q) / (t - self.t); f0 = -self.lean[0]
+            for i in range(n):
+                now, p = self.t + (i + 1) * dt, self.q + v * (i + 1) * dt; P, R = (p + self.lean) * D
+                if now > self.from_:
+                    X = self.X = self.X + self.V * dt; self.V[2] -= G * dt; h = -22 * (p[0] - f0) * D - X[0] * P - X[1] * R
+                    if X[2] < h and np.hypot(*X[:2]) < 7.2:
+                        w = -22 * v[0] * D; vr = w - self.V[2]; e = np.clip(self.e - self.dull * (vr - 100) + self.g.normal(0, .015), .3, .95); self.V[:2] = .6 * self.V[:2] + (1 + e - .5) * vr * np.array([P, R]); self.V[2] = w + e * vr; self.X[2] = h + 1e-3; self.hits += 1
+                if now >= self.next:
+                    self.next = max(self.next + 1 / 30, now); x = self.X; z0 = x[2] + 22 * (p[0] - f0) * D; C = self.pad.o + self.pad.fwd * (x[0] - z0 * P) + self.pad.left * (x[1] - z0 * R) + self.up * (z0 + x[0] * P + x[1] * R); uv = 320 + self.pad.f * C[0] / C[2], 180 + self.pad.f * C[1] / C[2], self.pad.f * 2 / C[2] * self.g.normal(1, .015); self.shots.append((now + .046, uv if uv[1] > 5 and x[2] > -8 else None))
+        self.t, self.q = t, q
+        while self.shots and self.shots[0][0] <= t:
+            a, uv = self.shots.pop(0); got = (a, *map(float, uv)) if uv else None
+        return got
+
+
+def play(world, b, step, seconds, L, say=print, out=None, air=None):
     """-> what happened: for `swing` the planned ends and speeds, otherwise one entry per ball"""
     out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
 
     def decide(k, t, tilt, pic):
         nonlocal over, at, heard
         got = (pic[1] - t0, *map(float, pic[2])) if pic and pic[2] and todo is None else None
+        got = air.seen(t, tilt) if air else got
         goal = b.tick(t, tilt, got); s = b.state(); notes.append((t, *(got or (np.nan,) * 4), dict(wait=0, join=1, bounce=2, settle=3)[b.phase], b.hits, *(s["place"] or (np.nan,) * 3), *(b.next or (np.nan,) * 3), *b.lean, b.e, b.ref[0][0], b.ref[1][0]))
         if todo is not None:
             if t > at:
@@ -59,7 +91,11 @@ def play(world, b, step, seconds, L, say=print, out=None):
             if over is None:
                 over = t; out.append(dict(t=round(t, 2), hits=b.hits, strokes=b.active, why=b.why, tops=[round(float(x), 1) for x in b.tops], e=round(b.e, 2), lean=[round(float(x), 1) for x in b.lean])); say(f"  ball {len(out)}: {b.hits} hits, {b.active} strokes; {b.why}")
             elif t > over + 1.5:
-                b.again(); over = None; world.beep()
+                b.again(); over = None
+                if air:
+                    air.drop(t + 1.0)
+                else:
+                    world.beep()
         return goal
     try:
         L.run(decide, seconds)
@@ -157,7 +193,7 @@ def main(a):
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = False; out = []; play.notes = np.zeros(0)
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
-        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5), 4, 9)), e0=float(np.clip(opt("--e", .68), .55, .92)), cam_delay=B.facts()["cam_delay"], **REAL, **STEPS.get(step, {}))
+        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5), 4, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .71), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0) if step == "air" else None
         if "--quick-wrist" in a:
             fast = True
             if not quick(world.arm.bus, True):
@@ -172,11 +208,13 @@ def main(a):
                 rows, plan = flicks(L, lean); R.append(rises(rows, plan)); np.savez(folder / f"flick_{'no_limit' if fast else 'limit'}.npz", log=rows, plan=np.array(plan))
             for joint, name in enumerate(("forward/back", "left/right")):
                 print(f"{name}: half way after {R[0][joint][0]:.0f} ms with the limit, {R[1][joint][0]:.0f} without; 85 % after {R[0][joint][1]:.0f} and {R[1][joint][1]:.0f} ms")
+        elif step == "air":
+            world.speak("Playing with a ball that is not there. Hands away.")
         else:
             import drops
             mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle.")
         if step != "flick":
-            play(world, b, step, seconds, L, out=out)              # filled as it goes: a round stopped by hand keeps its balls
+            play(world, b, step, seconds, L, out=out, air=air)              # filled as it goes: a round stopped by hand keeps its balls
         if step == "swing":
             time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
         world.speak("Thank you.")
@@ -201,8 +239,8 @@ def main(a):
 class Toy:
     """A pretend arm with a ball that bounces, for trying this program. The class itself is tried harder in try_bounce.py"""
 
-    def __init__(self, pad, lean, seed=0, e=.68):
-        self.g = np.random.default_rng(seed); self.pad, self.lean, self.e = pad, np.array(lean, float), e; self.t = 0.0; self.q = -self.lean.copy(); self.v = np.zeros(2); self.goals = [(0.0, self.q.copy())]; self.out = (0, 0.0, None); self.shots = []; self.next = 0.0; self.n = 0
+    def __init__(self, pad, lean, seed=0, e=.68, true=False):
+        self.g = np.random.default_rng(seed); self.pad, self.lean, self.e = pad, np.array(lean, float), e; self.t = 0.0; self.q = -self.lean.copy(); self.v = np.zeros(2); self.goals = [(0.0, self.q.copy())]; self.true = WM.Wrist(*self.q, home=(self.g.uniform(-1.5, .9), self.g.uniform(-.6, .7))) if true else None; self.out = (0, 0.0, None); self.shots = []; self.next = 0.0; self.n = 0
         n = np.cross(pad.fwd, pad.left); self.up = -n if n[1] > 0 else n; self.X = None; self.free = 1.5; self.hits = []; self.said = []; self.f0 = self.q[0]; self.new()
 
     def new(self):
@@ -216,8 +254,10 @@ class Toy:
             self.step(.001)
 
     def step(self, dt):
-        self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - .045 or s == 0.0)
-        for i, (w, z, rub, sag) in enumerate((REAL["flex"], REAL["roll"])):
+        self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - (0 if self.true else .045) or s == 0.0)
+        if self.true:                                                # the wrist model (wrist_model.py)
+            self.q = np.array(self.true.step(goal)[0]); self.v = np.array(self.true.speed)
+        for i, (w, z, rub, sag) in enumerate(() if self.true else (REAL["flex"], REAL["roll"])):
             pull = goal[i] - self.q[i] + sag; v = self.v[i]
             if v == 0 and abs(pull) < 1.3 * rub:
                 continue
@@ -259,6 +299,16 @@ def test(quiet=True):
             w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, height=6.5, **REAL, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
+    for step, e, least in (("one", .71, 3), ("go", .71, 4), ("go", .84, 12), ("air", .71, 4), ("air", .84, 12)):      # the strokes tried on the wrist model, on a wrist that follows it
+        H, S, far, jump, slow = [], [], 0, 0, []
+        for seed in range(2):
+            w = Toy(pad, lean, seed, e, True); w.free = 1e9 if step == "air" else w.free; L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), height=6.5, **PLANNED | dict(e0=e) | STEPS[step]); tick = b.tick
+
+            def timed(*x, tick=tick):
+                c = time.perf_counter(); r = tick(*x); slow.append(1000 * (time.perf_counter() - c)); return r
+            b.tick = timed; out = play(w, b, step, 9.0, L, say, air=Air(pad, lean, e, seed=seed) if step == "air" else None); H += [o["hits"] for o in out]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = max(jump, np.abs(np.diff(q[:, 3:5], axis=0)).max()); far = max(far, np.abs(q[:, 3:5] + w.lean).max())
+        ok = len(H) and max(H) >= least and jump <= 2.01 and far < 9.5 and (step != "one" or max(S) <= 1); good &= bool(ok)
+        print("ok  " if ok else "FAIL", f"planned {step}, bounciness {e}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most; thinking {np.mean(slow):.1f} ms, 99 % under {np.quantile(slow, .99):.1f}, worst {max(slow):.1f}")
     w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 300 for k in r.values() for v in k) and off < 6.5; good &= ok
     print("ok  " if ok else "FAIL", f"flick: 85 % after {r[0][1]:.0f} and {r[1][1]:.0f} ms; goals within {off:.1f} deg of level")
     class Bus:

@@ -83,7 +83,7 @@ class Bouncer:
         self.height, self.e0, self.delay, self.delay0, self.tilt_only, self.strokes, self.still = height, e0, cam_delay + margin, cam_delay + margin, tilt_only, strokes, still
         self.soft, self.max_tilt, self.a, self.dome, self.reach, self.ease, self.ahead, self.part, self.learn, self.freeze = soft, max_tilt, grip, dome * D, reach, ease, lead, part, learn, freeze
         self.servo, self.swing, self.side, self.aimed, self.dull, self.grow, self.how = servo, None, None, None, dull, grow, plan or {}; self.trust, self.room = trust, room * D; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
-        self.joints = (flex, roll); self.sum = [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
+        self.joints = (flex, roll); self.sum = [0.0, 0.0] if servo else [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
         self.phase, self.why, self.t, self.goal, self.ref, self.plan, self.ends = "wait", "", None, None, None, None, 0.0
@@ -319,9 +319,11 @@ class Bouncer:
             w, z, rub, _ = joint; w, rub = (w * wr.scale[0], rub * (wr.scale[1] if i == 0 else 1)) if self.quick else (w, rub); p, v, a = self.at(i, t + self.ahead); old = self.ref[i][0]
             if self.t - self.began > .02 and abs(p - old) > most * dt:                                      # the plan stays at 70 % of FASTEST: the joint overshoots
                 p = old + math.copysign(most * dt, p - old); v = math.copysign(min(abs(v), most), v)
-            refs.append((p, v, a)); was = self.refs[-1][i + 1] * .8 + self.refs[-2][i + 1] * .2 if len(self.refs) > 2 else q; err = was - q; self.sum[i] = min(max(self.sum[i] + self.learn * err * dt, -3.0), 3.0)
+            refs.append((p, v, a)); was = self.refs[-1][i + 1] * .8 + self.refs[-2][i + 1] * .2 if len(self.refs) > 2 else q; err = was - q
+            if not self.servo or self.phase == "wait":           # with the wrist model only the waiting paddle is straightened this way: friction holds it up to a degree off
+                self.sum[i] = min(max(self.sum[i] + self.learn * err * dt, -3.0), 3.0)
             if self.servo:
-                j = (self.swing.f, self.side)[i].j; g = p + j.lag * v + j.rub * math.tanh(v / 4) - j.home
+                j = (self.swing.f, self.side)[i].j; g = p + j.lag * v + j.rub * math.tanh(v / 4) - j.home + self.sum[i]
                 if i == 0 and self.aimed and self.phase == "bounce" and self.used and self.used[3] and self.aimed[1] == self.hits:
                     g = self.swing.goal(t - self.aimed[0])
             else:
