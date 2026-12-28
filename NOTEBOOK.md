@@ -195,6 +195,12 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - With 0.65 to 0.72 the pretend arm still bounces, but less surely: 75 to 81 % going after 8 s at 4, 6 and 8 cm (16 drops each); what ends it is a ball that hops too low in the first hits.
 - `juggle.py` connects the bouncing controller to the arm. Steps: swings without a ball, tilt only, one stroke, three, free. On its pretend arm all five pass.
 
+## 27 Dec 2026, 21:28: twelve swings without a ball, on the real arm
+
+- Asked 10, 15, 20, 25 cm/s of the paddle's middle at the moment of the hit; done 9, 14, 19, 25. Off level at that moment by 0.4 deg at most. The fastest point comes 11 to 27 ms before the end. No heat (elbow 34 to 35 C). The wrist is good enough for this.
+- **The paddle nods in the grip:** in the wrist film it tips against the fingers by up to 1.0 deg at 10 cm/s, 1.4 at 20 and 1.7 at 25, forward and back, and comes back each time. Whether the brace was on for this round is not noted; the lean was the same as before (9.3 and 5.4 deg).
+- On the pretend arm with bounciness 0.65 to 0.72 and a grip that gives 1.4 to 2.7 deg per g: 25 % of 20 drops still going after 8 s, against 75 % with a grip that gives 0.5 to 1. The first hops get too low. So the grip decides whether this works.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
