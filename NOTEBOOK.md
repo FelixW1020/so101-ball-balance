@@ -238,6 +238,12 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - The simulation is still kinder than the arm (31 % against none of eight). Next: fit the forward/back joint to all of tonight's logs, check it on a round it has not seen, and only then change the controller. Worth a look too: lifting the paddle with the shoulder or elbow, which need not tilt it, and a stiffer wrist setting.
 - Mended: a round stopped by hand lost its list of balls.
 
+## 27 Dec 2026, 22:30: when did the balls of that round really land?
+
+- The times above are the program's own predictions, so they were checked against the pictures: a free flight fitted to each hop of the first six balls (4 to 5 pictures a hop, 0.04 to 0.46 cm off). The second landing was 0 to 15 ms later than the program thought: its clock is good. The paddle was fastest 36 to 75 ms after the true landing for five balls, 145 ms for the sixth.
+- A wrong turn: read off the film by eye the landings looked 20 to 60 ms later. One picture is 33 ms, that is too coarse.
+- New: the hops are short, 150 to 190 ms (up at 72 to 87 cm/s, 2.7 to 3.9 cm high), and the ball wanders: at the second landing it was 2 to 4 cm nearer to the arm than the middle for five of six balls. A stroke on time would not be enough, the first hop has to go straighter too.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
