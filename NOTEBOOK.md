@@ -324,6 +324,15 @@ Worked out from the films and logs of the evening; the arm was folded.
 - **Wrong turns.** (1) A picture delay of 70 to 80 ms looked like the answer; it was the sway in disguise. (2) I took the lens for 7.5 px per degree; it is 3.6 in the middle. (3) I thought shoulder and elbow were read and thrown away; they
   are in the sum. (4) A first spring, fitted with the wrong scale, made the ball's flights no better, and a control beat it. (5) In the front film I took the wrist camera for the upper arm.
 
+## 28 Dec 2026, 00:25: the wrist's screws tightened, and the sway is still there
+
+- By hand, arm folded, wrist motor holding: the foot does not move, there is a little play at the wrist joint. Felix tightened the screws there.
+- `stiff` again without a ball. The round now writes down every joint and the exact time of each picture, and with that the spring describes the room's movement almost completely: match .96 on the half not used for the fit, encoders alone .50.
+- **Not better:** share .93, 3.8 swings a second, damping .07 (before, from the same test: share .91, 3.4 swings, lined up less exactly). A faster swing means the soft place got about a fifth stiffer, no more.
+- A share close to 1 is what a hand does that hangs on a spring behind the last encoder; an arm that rocks as a whole should give less. So the soft place should lie between the wrist flex motor's shaft and the gripper. A thought, not a measurement.
+  Shoulder and elbow moved by .4 and .7 deg, and that is in the encoders' sum already.
+- Wrong turn: the first comparison lined the old and the new film up wrongly and showed no sway at all; the exact times put that right.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

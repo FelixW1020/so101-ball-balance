@@ -69,20 +69,22 @@ def fit(T, before, y, t, q):
 
 
 def main(run, first=None):
-    Z = np.load(run / "log.npz"); L = Z["log"]; f = json.load(open(HERE / "shape.json"))["f"]; film = str(run / "wrist.mp4"); n = int(cv2.VideoCapture(film).get(7))
+    Z = np.load(run / "log.npz"); L = Z["log"]; f = json.load(open(HERE / "shape.json"))["f"]; film = str(run / "wrist.mp4"); n = int(cv2.VideoCapture(film).get(7)); t, q = L[:, 0], L[:, 1]; J = Z["joints"] if "joints" in Z.files else []
+    if len(J):                                          # the clock of `log` starts again with every part of a test, this one does not
+        import kin
+        t, q = J[:, 0] - float(Z["began"]), kin.fk(J[:, 1:6])[0][:, 2]; k = np.r_[True, np.diff(t) > 0]; t, q = t[k], q[k]
     if first is None:
         if "pictures" not in Z.files or not len(Z["pictures"]):
             raise SystemExit("this round did not write down when its pictures came: give --first")
         when = Z["pictures"]
     else:
         P = L[~np.isnan(L[:, 5]), 5]; when = np.full(n, np.nan); k = min(len(P), n - first); when[first:first + k] = P[:k]
-    use = np.flatnonzero((when > 0) & (when < L[-1, 0] + CAM)); a, b = int(use[0]), int(use[-1]) + 1; cuts = np.linspace(a, b, 7).astype(int)
+    use = np.flatnonzero((when > t[0]) & (when < t[-1] + CAM)); a, b = int(use[0]), int(use[-1]) + 1; cuts = np.linspace(a, b, 7).astype(int)
     with ProcessPoolExecutor(6) as pool:
         R = np.array(sum(pool.map(part, [film] * 6, cuts[:-1], np.minimum(cuts[1:] + 1, b), [f] * 6), []))
-    k = R[:, 0].astype(int); good = (R[:, 3] < 1) & (k > a); k, R = k[good], R[good]; got, m = fit(when[k] - CAM, when[k - 1] - CAM, R[:, 1], L[:, 0], L[:, 1])
+    k = R[:, 0].astype(int); good = (R[:, 3] < 1) & (k > a); k, R = k[good], R[good]; got, m = fit(when[k] - CAM, when[k - 1] - CAM, R[:, 1], t, q)
     for (s, w, wo), name in zip(got, ("first half -> second", "second half -> first", "all")):
         print(f"{name}: share {s[2]:.2f}, {s[0] / 2 / math.pi:.1f} swings a second, damping {s[1]:.2f} | match with the room {w:.2f}, encoders alone {wo:.2f}")
-    J = Z["joints"] if "joints" in Z.files else []
     if len(J):
         print("the joints moved by (deg, 1 to 99 %):", dict(zip(("base", "shoulder", "elbow", "wrist flex", "wrist roll"), np.ptp(np.quantile(J[:, 1:], [.01, .99], 0), 0).round(2).tolist())))
     print(f"{m} pictures. THE HAND SWAYS BY {got[2][0][2]:.0%} OF EVERY JERK. In the simulation the ball needs less than 10 to 20 % to be bounced for long.")
