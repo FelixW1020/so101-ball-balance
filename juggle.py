@@ -6,7 +6,7 @@
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
     $PY juggle.py go    --i-may-move-the-arm      # until it falls
-    options: [--seconds 60] [--height 6] [--e .68] (how bouncy, from drops.py)
+    options: [--seconds 60] [--height 6] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick())
     $PY juggle.py test                            # on a pretend arm
     $PY juggle.py runs/<folder>                   # the numbers of a round again
 
@@ -80,6 +80,21 @@ def swings(log, out, reach=22.0):
     return np.array(rows).reshape(-1, 5)
 
 
+def quick(bus, on, say=print):
+    """The motors never speed up quicker than their setting `Acceleration` (254 = 2232 deg/s2), too slow for the short time between two bounces; 0 = no
+    limit. on: 0 for the two wrist motors; off: back to 254. It is kept in the motor's working memory only. -> did both take it?"""
+    want = 0 if on else 254; both = ("wrist_flex", "wrist_roll")
+    for _ in range(5):
+        try:
+            bus.sync_write("Acceleration", {j: want for j in both}, normalize=False, num_retry=3); got = bus.sync_read("Acceleration", list(both), normalize=False, num_retry=3)
+            if all(int(got[j]) == want for j in both):
+                say(f"wrist motors: acceleration setting {want}" + (" (no limit)" if on else "")); return True
+        except Exception as e:  # noqa: BLE001
+            say(f"wrist motors: {e}")
+        time.sleep(.02)
+    say(f"THE WRIST MOTORS DID NOT TAKE THE ACCELERATION SETTING {want}"); return False
+
+
 def report(folder, say=print):
     folder = Path(folder); d = json.loads((folder / "juggle.json").read_text()); log = np.load(folder / "log.npz")["log"]
     if d["step"] == "swing":
@@ -107,10 +122,14 @@ def main(a):
         seconds = 2.5 + EVERY * (len(SPEEDS) + 1)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, signal.default_int_handler)
-    folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; out = []; play.notes = np.zeros(0)
+    folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = False; out = []; play.notes = np.zeros(0)
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
         b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.0), 4, 9)), e0=float(np.clip(opt("--e", .68), .55, .92)), cam_delay=B.facts()["cam_delay"], **STEPS.get(step, {}))
+        if "--quick-wrist" in a:
+            fast = True
+            if not quick(world.arm.bus, True):
+                raise B.Stop("the wrist motors keep their limit")
         if step == "swing":
             world.speak("Swinging without a ball. Hands away.")
         else:
@@ -124,12 +143,14 @@ def main(a):
         print(f"\nstopped: {e or 'by hand'}. The arm holds where it is.")
     finally:
         if L:
-            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes); (folder / "juggle.json").write_text(json.dumps(dict(step=step, out=out, lean=list(map(float, lean)))))
+            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)))))
         if mic:
             try:
                 mic.wait(5)
             except subprocess.TimeoutExpired:
                 mic.terminate(); mic.wait(3)
+        if fast:
+            quick(world.arm.bus, False)
         if world:
             world.close(); print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
     if L and len(L.log) > 100:
@@ -197,6 +218,20 @@ def test(quiet=True):
             w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
+    class Bus:
+        """motors that lose the first `deaf` orders"""
+        def __init__(self, deaf):
+            self.a, self.deaf = dict(shoulder_pan=254, elbow_flex=254, wrist_flex=254, wrist_roll=254), deaf
+
+        def sync_write(self, what, to, **k):
+            self.deaf -= 1
+            if what == "Acceleration" and self.deaf < 0:
+                self.a.update(to)
+
+        def sync_read(self, what, js, **k):
+            return {j: self.a[j] for j in js}
+    bus = Bus(2); up = quick(bus, True, say) and (bus.a["wrist_flex"], bus.a["wrist_roll"], bus.a["shoulder_pan"]) == (0, 0, 254); back = quick(bus, False, say) and set(bus.a.values()) == {254}; ok = up and back and not quick(Bus(99), True, say); good &= ok
+    print("ok  " if ok else "FAIL", "quick wrist: set, put back, and a motor that does not listen is noticed")
     return bool(good)
 
 

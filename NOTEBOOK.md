@@ -206,6 +206,15 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - Felix taped a stiff strip flat under the handle and both jaws. The jaws hold the handle only from its two sides, so it could rock between them like a seesaw.
 - The droop went from 9.3 to 6.5 deg forward (7.5 after the swings: it gave a little). The nod from peak to peak: 2.5 -> 1.5 deg at 20 cm/s, 3.1 -> 1.7 at 25. Speeds as asked again: 8, 13, 18, 26 cm/s for 10, 15, 20, 25.
 
+## 27 Dec 2026, 21:39: the ball on the paddle, tilting only, and why it failed
+
+- Four drops, no strokes. The program noticed all four, but counted only 6, 2, 2 and 2 hits. Part of that is the ball: at a bounciness of .67 a hop keeps 45 % of its height, so 8 cm is gone after about three hops even on a still paddle.
+- The rest is the wrist. It turns 22 cm behind the paddle's middle, so tilting forward or back also lifts or lowers the paddle. At the second hit of balls 2 to 4 it was sinking at 24 to 31 cm/s and swallowed the hop; under ball 1 it rose at 30 cm/s and threw the ball forward. The wrist also ran about 4 deg past its goal.
+- Cause: each motor draws its own path to a goal and never speeds up quicker than its setting `Acceleration`, 254 on all six (2232 deg/s2 on paper). With that in the model the roll joint's log fits to 0.14 deg, flex to 0.4 (swings) and 0.7 (tilting). The simulation had no such limit, so its "4 in 5" was wrong.
+- Simulation with the limit (`try_bounce.py servo`): 0 of 24 tries still going after 8 s, also with higher drops, higher bounces and a controller that plans with the limit (tried, no help, taken out). Without the limit (`servofree`): 19 of 24. The setting 0 means no limit, says the maker's register table.
+- `juggle.py ... --quick-wrist` sets the two wrist motors to 0 for a round and back to 254 at its end. Not tried on the arm yet.
+- Wrong turn: one fit over two rounds gave flex numbers that fitted neither, and for a while it looked as if lifting the limit did not help.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
