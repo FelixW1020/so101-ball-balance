@@ -407,6 +407,27 @@ made 2,700 skin-coloured pixels, the limit was 2,300.
 - The same light made the wooden door look like a ball in 40 of 460 pictures. Now a ball only counts over the paddle or close beside it (`see.above`): 0 of 460; of 567 balls of last night, pasted into this morning's room, 564 are found.
 - Lesson: every threshold on colour was found at night. A round's film at another time of day is worth looking at before the arm is asked again.
 
+## 28 Dec 2026, 12:03: 26 bounces in a row on the real arm
+
+First 11:57 `air --way beat` without a ball: a made-up ball was hit 79 times; ticks 10 ms, the slowest 13. The film shows a hand a little weaker downwards than at night (F 911 in place of 1031; match .92, fitted .94 to .95), so `hand.json` was written.
+`fit` found nothing clearly better (79 % against 77 % in the simulation), the settings stayed.
+
+Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist motor back to 32 afterwards:
+
+| ball | hits by the program | bounces counted from the pictures alone | how it ended |
+|---|---|---|---|
+| 1 | 10 | 8, and one or two at the ends | towards the arm |
+| 2 | **24** | **26, none missing in 6.3 s** | over the far edge |
+| 3 | 13 | 12 | over the far edge |
+| 4 | 12 | 10, and more at the end | not seen any more |
+| 5 | 7 | 4 | not seen any more |
+| 6 | 3 | | too low |
+
+- Yesterday's best was 8. The aim (10 in a row) is met by balls 2 and 3 on both counts.
+- The program counts from its own forecast; the second column looks only for lowest points of the ball in the wrist camera's pictures. For balls 1 and 4 it stays at 8 and 10.
+- The ball learned a bounciness of .79 to .82 in four of six cases, not .67, and hops of 10 to 12 cm leave the picture (9 cm). That is where to look next: three of the five long rows ended lengthwise, forwards or backwards.
+- One round, six balls. How often it works is not known yet.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
