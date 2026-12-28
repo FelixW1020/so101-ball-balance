@@ -2,6 +2,7 @@
 
     source ~/so101/config.sh
     $PY juggle.py swing --i-may-move-the-arm      # no ball: twelve strokes, from 10 to 25 cm/s. Does the wrist do what it is told, does the paddle stay put?
+    $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. Does lifting it make the wrist quicker?
     $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
@@ -80,6 +81,36 @@ def swings(log, out, reach=22.0):
     return np.array(rows).reshape(-1, 5)
 
 
+def flicks(L, lean, t0=.6):
+    """Quick tilts from level and back: far edge down, up, left edge down, up. -> log rows, [(time, joint, from, to)]"""
+    level = np.array([-lean[0] - FLEX[3], -lean[1] - ROLL[3]]); plan = []; t = t0
+    for _ in range(2):
+        for joint in (0, 1):
+            for size in (5.0, -5.0):
+                plan += [(t, joint, 0.0, size), (t + .35, joint, size, 0.0)]; t += .9
+
+    def decide(k, now, tilt, pic):
+        goal = level.copy()
+        for at, joint, _, to in plan:
+            if now >= at:
+                goal[joint] = level[joint] + to
+        return goal
+    a = len(L.log); L.last = level.copy(); L.run(decide, t); return np.array(L.log[a:]), plan
+
+
+def rises(log, plan):
+    """ms until a joint has done half and 85 % of each quick tilt -> {joint: (half, most)}"""
+    out = {}
+    for joint in (0, 1):
+        r = []
+        for at, j, old, new in plan:
+            m = (log[:, 0] >= at) & (log[:, 0] < at + .33); t, q = log[m, 0] - at, log[m, 1 + joint]
+            if j == joint and m.sum() > 10:
+                done = (q - q[0]) / (new - old); r.append([1000 * t[np.argmax(done > f)] if (done > f).any() else np.nan for f in (.5, .85)])
+        out[joint] = np.nanmedian(np.array(r), 0)
+    return out
+
+
 def quick(bus, on, say=print):
     """The motors never speed up quicker than their setting `Acceleration` (254 = 2232 deg/s2), too slow for the short time between two bounces; 0 = no
     limit. on: 0 for the two wrist motors; off: back to 254. It is kept in the motor's working memory only. -> did both take it?"""
@@ -132,10 +163,18 @@ def main(a):
                 raise B.Stop("the wrist motors keep their limit")
         if step == "swing":
             world.speak("Swinging without a ball. Hands away.")
+        elif step == "flick":
+            world.speak("Quick tilts without a ball. Hands away."); R = []
+            for fast in (False, True):
+                if fast and not quick(world.arm.bus, True):
+                    raise B.Stop("the wrist motors keep their limit")
+                rows, plan = flicks(L, lean); R.append(rises(rows, plan)); np.savez(folder / f"flick_{'no_limit' if fast else 'limit'}.npz", log=rows, plan=np.array(plan))
+            for joint, name in enumerate(("forward/back", "left/right")):
+                print(f"{name}: half way after {R[0][joint][0]:.0f} ms with the limit, {R[1][joint][0]:.0f} without; 85 % after {R[0][joint][1]:.0f} and {R[1][joint][1]:.0f} ms")
         else:
             import drops
             mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle.")
-        out = play(world, b, step, seconds, L)
+        out = play(world, b, step, seconds, L) if step != "flick" else []
         if step == "swing":
             time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
         world.speak("Thank you.")
@@ -153,7 +192,7 @@ def main(a):
             quick(world.arm.bus, False)
         if world:
             world.close(); print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
-    if L and len(L.log) > 100:
+    if L and len(L.log) > 100 and step != "flick":
         report(folder)
 
 
@@ -218,6 +257,8 @@ def test(quiet=True):
             w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
+    w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 200 for k in r.values() for v in k) and off < 6.5; good &= ok
+    print("ok  " if ok else "FAIL", f"flick: 85 % after {r[0][1]:.0f} and {r[1][1]:.0f} ms; goals within {off:.1f} deg of level")
     class Bus:
         """motors that lose the first `deaf` orders"""
         def __init__(self, deaf):
@@ -241,6 +282,6 @@ if __name__ == "__main__":
         sys.exit(not test("-v" not in a))
     if a and Path(a[0]).is_dir():
         report(a[0]); sys.exit()
-    if not a or a[0] not in ("swing", *STEPS) or "--i-may-move-the-arm" not in a:
+    if not a or a[0] not in ("swing", "flick", *STEPS) or "--i-may-move-the-arm" not in a:
         sys.exit(__doc__)
     main(a)

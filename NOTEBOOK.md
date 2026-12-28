@@ -215,6 +215,12 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - `juggle.py ... --quick-wrist` sets the two wrist motors to 0 for a round and back to 254 at its end. Not tried on the arm yet.
 - Wrong turn: one fit over two rounds gave flex numbers that fitted neither, and for a while it looked as if lifting the limit did not help.
 
+## 27 Dec 2026, 21:46: the swings with the wrist's limit lifted
+
+- `juggle.py swing --quick-wrist`, no ball: 9, 14, 20 and 25 cm/s for 10, 15, 20, 25 asked; nod 1.3 deg at 20 cm/s and 1.6 at 25; no heat; the setting went back to 254 by itself.
+- It says nothing about the fix: the wrist followed its goals 85 ms late with and without the limit, because a smooth stroke stays under it (1,800 deg/s2 at most both times).
+- `juggle.py flick` is made for that: quick 5 deg tilts without a ball, first with the limit, then without. Tried on the pretend arm only.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
