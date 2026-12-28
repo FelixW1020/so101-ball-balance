@@ -73,7 +73,7 @@ class Wrist:
 
 class Bouncer:
     def __init__(self, pad, lean, height=6.0, e0=.80, cam_delay=.046, margin=.012, tilt_only=False, strokes=None, still=1, lean_sd=1.5, soft=1.0, max_tilt=5.0,
-                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035):
+                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False):
         """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. strokes: how many active hits, then settle (None: go on).
         still: first hits with a still paddle, tilt only.
         margin: s added to the camera's delay: on the pretend arm a camera 15 ms later than believed costs a fifth of the balls, one 15 ms earlier none. soft: under 1 = gentler strokes and tilts. max_tilt: deg spent on steering. grip: how much of its
@@ -82,7 +82,7 @@ class Bouncer:
         n = np.cross(pad.fwd, pad.left); n = -n if n[1] > 0 else n; self.up = [float(v) for v in n]
         self.height, self.e0, self.delay, self.delay0, self.tilt_only, self.strokes, self.still = height, e0, cam_delay + margin, cam_delay + margin, tilt_only, strokes, still
         self.soft, self.max_tilt, self.a, self.dome, self.reach, self.ease, self.ahead, self.part, self.learn, self.freeze = soft, max_tilt, grip, dome * D, reach, ease, lead, part, learn, freeze
-        self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
+        self.trust = trust; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
         self.joints = (flex, roll); self.sum = [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
@@ -258,7 +258,7 @@ class Bouncer:
             return self.settle("the ball is not where it should be", False)
         if z[1] > 0 and z[0] + z[1] ** 2 / 2 / G > HIGH:
             return self.settle(f"{z[0] + z[1] ** 2 / 2 / G:.0f} cm high", False)
-        if self.phase == "join" and self.done >= self.still and self.proof:                                              # a picture has shown the ball after its first hit: it does fly by itself
+        if self.phase == "join" and (self.done >= self.still and self.proof or self.trust and hits >= self.still):                                              # a picture has shown the ball after its first hit: it does fly by itself
             self.phase = "bounce"
         lean = x[3], y[3]; want = (2 * G * self.height) ** .5; e, a = z[2], self.a; go = not self.tilt_only and hits >= self.still and self.phase == "bounce" and not self.hand; zh = 0.0
         K = self.K[min(max(round(self.apex if not go and self.apex else self.height), 1), 12), round(e, 1)][go]

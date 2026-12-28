@@ -2,12 +2,12 @@
 
     source ~/so101/config.sh
     $PY juggle.py swing --i-may-move-the-arm      # no ball: twelve strokes, from 10 to 25 cm/s. Does the wrist do what it is told, does the paddle stay put?
-    $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. Does lifting it make the wrist quicker?
+    $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. It showed how late the wrist is; lifting the limit changed nothing
     $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
     $PY juggle.py go    --i-may-move-the-arm      # until it falls
-    options: [--seconds 60] [--height 6] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick())
+    options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick())
     $PY juggle.py test                            # on a pretend arm
     $PY juggle.py runs/<folder>                   # the numbers of a round again
 
@@ -31,6 +31,7 @@ import see  # noqa: E402
 from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
 
 STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={})
+REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0)      # the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
 EVERY, WIND = 1.3, .22                                               # s from stroke to stroke; s a stroke takes: the time between two hits at 6 cm
 
@@ -112,8 +113,8 @@ def rises(log, plan):
 
 
 def quick(bus, on, say=print):
-    """The motors never speed up quicker than their setting `Acceleration` (254 = 2232 deg/s2), too slow for the short time between two bounces; 0 = no
-    limit. on: 0 for the two wrist motors; off: back to 254. It is kept in the motor's working memory only. -> did both take it?"""
+    """The motors never speed up quicker than their setting `Acceleration` (254 = 2232 deg/s2), 0 = no limit. On the arm
+    lifting it made no difference (`flick`, 27 Dec 2026): what costs the time is that nothing happens for 30 to 55 ms after a new goal. on: 0 for the two wrist motors; off: back to 254. It is kept in the motor's working memory only. -> did both take it?"""
     want = 0 if on else 254; both = ("wrist_flex", "wrist_roll")
     for _ in range(5):
         try:
@@ -156,7 +157,7 @@ def main(a):
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = False; out = []; play.notes = np.zeros(0)
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
-        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.0), 4, 9)), e0=float(np.clip(opt("--e", .68), .55, .92)), cam_delay=B.facts()["cam_delay"], **STEPS.get(step, {}))
+        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5), 4, 9)), e0=float(np.clip(opt("--e", .68), .55, .92)), cam_delay=B.facts()["cam_delay"], **REAL, **STEPS.get(step, {}))
         if "--quick-wrist" in a:
             fast = True
             if not quick(world.arm.bus, True):
@@ -214,8 +215,8 @@ class Toy:
             self.step(.001)
 
     def step(self, dt):
-        self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - .006 or s == 0.0)
-        for i, (w, z, rub, sag) in enumerate((FLEX, ROLL)):
+        self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - .045 or s == 0.0)
+        for i, (w, z, rub, sag) in enumerate((REAL["flex"], REAL["roll"])):
             pull = goal[i] - self.q[i] + sag; v = self.v[i]
             if v == 0 and abs(pull) < 1.3 * rub:
                 continue
@@ -249,15 +250,15 @@ class Toy:
 def test(quiet=True):
     """every step on the pretend arm"""
     d = json.loads((B.HERE / "shape.json").read_text()); pad = see.Shape(*(d[k] for k in "fabe")).paddle(d["pose"]); lean = (9.3, 5.4); good = True; say = (lambda *a: None) if quiet else print
-    w = Toy(pad, lean); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.0, 5.0), e0=.68); out = play(w, b, "swing", 2.5 + EVERY * 13, L, say); R = swings(np.array(L.log), out); err = np.abs(R[:, 1] - R[:, 0]).max(); ok = len(R) == 12 and err < 7 and np.abs(R[:, 4]).max() < 1.2; good &= ok
+    w = Toy(pad, lean); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.0, 5.0), e0=.68, **REAL); out = play(w, b, "swing", 2.5 + EVERY * 13, L, say); R = swings(np.array(L.log), out); err = np.abs(R[:, 1] - R[:, 0]).max(); ok = len(R) == 12 and err < 7 and np.abs(R[:, 4]).max() < 1.2; good &= ok
     print("ok  " if ok else "FAIL", f"swing: {len(R)} strokes, worst {err:.1f} cm/s from what was asked, {np.abs(R[:, 4]).max():.1f} deg off level")
     for step, least, most in (("tilt", 2, 9), ("one", 3, 11), ("three", 5, 13), ("go", 12, 999)):
         H, S = [], []
         for seed in range(3):
-            w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
+            w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, height=6.5, **REAL, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
-    w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 200 for k in r.values() for v in k) and off < 6.5; good &= ok
+    w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 300 for k in r.values() for v in k) and off < 6.5; good &= ok
     print("ok  " if ok else "FAIL", f"flick: 85 % after {r[0][1]:.0f} and {r[1][1]:.0f} ms; goals within {off:.1f} deg of level")
     class Bus:
         """motors that lose the first `deaf` orders"""

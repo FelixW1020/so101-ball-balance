@@ -15,9 +15,10 @@ from bounce import Bouncer, D, G  # noqa: E402
 d = json.load(open(P + "/shape.json")); SH = see.Shape(*(d[k] for k in "fabe")); POSE = d["pose"]
 NORMAL = dict(e=(.75, .85), e_sc=.02, lean_off=1.0, lean_sd=1.0, slow=1.0, model=.1, rub=1.0, cam=0.0, camj=.003, size=.015, bias=.01, px=.4, lens=1.0, lost=.03, give=1.0, grip=(.4, .7), kick=.3, dome=.1, creep=.5, off=1.5, drop=(5, 10), push=4.0, need=0.0, dead=.008)
 WORSE = NORMAL | dict(e=(.70, .90), e_sc=.03, lean_off=2.0, slow=.7, rub=1.4, cam=.015, size=.03, lens=1.1, lost=.10, give=3.0, dome=.17, off=2.0)
+LATE = dict(joints=((37.0, 1.19, .25, -1.4, 1.3, 215.0), (70.0, 1.95, .47, .4, 1.3, 215.0)), dead=.045)      # measured with quick tilts, 27 Dec 2026 (juggle.py flick); forward/back lies between 30 and 55 ms
 SERVO = dict(acc=2232.0, joints=((23.0, .48, .8, -1.1, 1.3, 215.0), (52.0, 1.7, .3, .55, 1.3, 120.0)), dead=.015)      # the motor plans its own way to each goal, never quicker than its setting (254 = 2232 deg/s2): fits the logs of 27 Dec 2026
 SOFT = NORMAL | dict(e=(.65, .72))        # measured 27 Dec 2026 with the paddle not braced: .67
-CASES = dict(soft=SOFT, soft2=SOFT | dict(give=2.7), braced=SOFT | dict(give=1.7), servo=SOFT | dict(give=1.7) | SERVO, servofree=SOFT | dict(give=1.7) | SERVO | dict(acc=1e6), softworse=WORSE | dict(e=(.62, .75)), normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
+CASES = dict(soft=SOFT, soft2=SOFT | dict(give=2.7), braced=SOFT | dict(give=1.7), late=SOFT | dict(give=1.7) | LATE, servo=SOFT | dict(give=1.7) | SERVO, servofree=SOFT | dict(give=1.7) | SERVO | dict(acc=1e6), softworse=WORSE | dict(e=(.62, .75)), normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
 CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})

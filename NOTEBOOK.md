@@ -221,6 +221,14 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - It says nothing about the fix: the wrist followed its goals 85 ms late with and without the limit, because a smooth stroke stays under it (1,800 deg/s2 at most both times).
 - `juggle.py flick` is made for that: quick 5 deg tilts without a ball, first with the limit, then without. Tried on the pretend arm only.
 
+## 27 Dec 2026, 21:51: quick tilts: it is a delay, not the acceleration limit
+
+- `juggle.py flick`, 5 deg tilts without a ball. Half way after 97 ms with the limit and 93 without (forward/back), 113 and 108 (sideways); 85 % after 183 and 172, 173 and 182. Lifting the limit does nothing: the explanation from 21:39 was wrong, and so was its "19 of 24".
+- What the steps show: nothing for about 45 ms after a new goal, three quarters of the way within 120 ms, then it creeps. The pretend arms had 6 to 8 ms of delay. Replayed over all recorded rounds the new model is right for the sideways joint (off by 0.2 to 0.9 deg); forward/back lies somewhere between 30 ms (smooth swings) and 55 ms (quick corrections).
+- So the controller now counts on 48 ms, and it no longer waits for a picture that proves the first bounce (`juggle.REAL`). Simulated, still going after 4 to 6 s: 81 % when it starts at once, 50 % when it waits; 71 to 93 % for delays of 20 to 45 ms, 43 to 57 % at 55 ms; 16 of 24 on new random tries. These numbers come from the same kind of simulation that was wrong twice tonight.
+- The price: a ball waved about by hand sets off a stroke in 47 % of the tries (20 % before); the paddle gets no faster by it (39 cm/s at most). So: hold the ball still, let go, hand away.
+- The pretend arm in `juggle.py test` has the measured wrist now. Its flick check failed at 220 ms against a bound of 200 that was made for the quick pretend wrist; the bound is 300 now.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
