@@ -145,7 +145,17 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
   What did not: more push against the joints' friction, and a filter that knows about the sticking.
 - **Result:** circle and eight, corners and circle back: 1.1 cm from the target (median), 95 % under 1.8 cm, no falls. A minute in the middle: 3 of 3, swing under 1.7 deg.
 - **Flicks:** the real one was 15 to 16 cm/s. With the ball in the middle, 15 to 18 cm/s is caught (6 of 6). **With the ball out on its circle, the same flick outward loses it, every time (5 of 5):** about 4 cm to stop, 4 cm of paddle left. My first version of this check flicked at 20 cm/s in mid-circle and failed; I moved the flick to the middle and keep the limit written down here.
-- **Not yet run on the real arm.**
+- First run on the real arm: next section.
+
+## 27 Dec 2026, 20:29: figures on the real arm, first round
+
+- **Five balls in three minutes: 58, 41, 30, 9 and 17 s**, no hand in the picture; the last one was still on when the time was up. The other four rolled off, over four different edges, all of them while a figure was running.
+- **The figures are rough.** The ball was 1.1 to 2.7 cm from where it should have been (median, by figure; pretend arm: 1.1). The first ball's circle looks more like a triangle and its eight is lopsided. The best are the third ball's circle (round, but smaller than asked) and its eight. The corners were reached twice of four before the ball fell. Nothing got as far as the circle the other way.
+- The ball moves in jerks: it sticks, then runs. That is what the pretend arm still shows too little of.
+- **The finder lost a ball that lay still in the middle** for 0.7 s at 77.2 s, with its dark print facing the camera. The program counted that as a fall and started again (it reported 6 and 34 s instead of 41).
+- The paddle leaned 7.1 deg forward by the depth camera at the start; the arm had learned 9.7 to 11.7 later. Either it droops while it works or the start value was too low; not looked into.
+
+![Asked for in grey, rolled in orange. Numbers: which ball](docs/figures_1227.png)
 
 ## 27 Dec 2026, evening: can it bounce the ball? (simulation only, nothing has moved)
 
