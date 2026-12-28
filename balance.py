@@ -138,7 +138,7 @@ class Real:
 
 # How the wrist really answers big, quick goals with the paddle in the jaws (fitted to runs/1227_185738_feel: 0.7 and 0.2 deg rms on the half of the run
 # not fitted to; joints without weight miss by 2.4 and 0.3). A spring (rad/s) with too little damping (1 = none left over), and a top speed (deg/s).
-SPRUNG = dict(joint=((17.0, 25.0), (.47, .95), (215.0, 64.0)), reach=22.0, rub=(.30, .45), stick=(1.65, 1.95), bus=.011, sag=(-1.55, .4), cam=.046, lean=(9.5, 5.5), drag=.015)
+SPRUNG = dict(joint=((17.0, 25.0), (.47, .95), (215.0, 64.0)), reach=22.0, rub=(.30, .45), stick=(1.65, 1.95), bus=.011, sag=(-1.55, .4), cam=.046, lean=(12.0, 5.3), drag=.015)
 
 
 class Pretend:

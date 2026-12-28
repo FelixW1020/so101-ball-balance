@@ -28,13 +28,14 @@ import sim  # noqa: E402
 from control import Balancer  # noqa: E402
 
 CALM = dict(spring=2.9, damp=.73, see=14.5, lean=1.9, lead=.04, part=.08, rest=1.4, max_push=6.5, max_rate=50.0, carry=11.0)      # tuned on the joints as they answered on 27 Dec 2026, 18:57 (they overshoot), with a hand carrying the ball in
+SETTLED = dict(spring=2.2, damp=.9, see=9.0, lean=.8)      # from 3 to 5 s after the ball came it changes over to these: the lean is known by then, and quicker steering only answers the camera's noise
 NEAR_HAND = 2.0                          # deg: the most it pushes the ball while a hand is in the picture. What it has learned of the lean comes on top
-DRIFT, STEEP, LIES = 5.0, 19.0, .6                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level; cm over the red under which the ball lies on it
+DRIFT, STEEP, LIES = 5.0, 24.0, .6                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level (only a last stop: max_push is the limit, counted from the lean, which was 12 deg on 27 Dec 2026 and left no room under 19); cm over the red under which the ball lies on it
 
 
 def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, notes=None):
     """-> a list of how long the ball stayed each time with no hand in the picture, s"""
-    g = replace(sim.load(), **CALM); first = np.array(lean, float); b = Balancer(replace(g, spring=g.spring * soft, cam_delay=delay, max_lean=12.0, max_tilt=STEEP), lean=first); learn = b.g["lean"].copy()
+    g = replace(sim.load(), **CALM); first = np.array(lean, float); b = Balancer(replace(g, spring=g.spring * soft, cam_delay=delay, max_lean=99.0, max_tilt=STEEP), lean=first); learn = b.g["lean"].copy(); came = None
     L = loop or B.Loop(world, STEEP); last = deque(maxlen=4); stays = []; seen = since = None; clear = low = 0
 
     def over():
@@ -44,7 +45,14 @@ def feel(world, pad, lean, seconds, soft=1.0, delay=.046, say=print, loop=None, 
         since = None
 
     def decide(k, t, tilt, pic):
-        nonlocal seen, since, clear, low
+        nonlocal seen, since, clear, low, learn, came
+        came = None if seen is None or t - seen > .4 else t if came is None else came
+        for key, later in SETTLED.items():                                                    # `learn` is the rate of learning the lean; the pictures below switch it on and off
+            now = np.full((1, 1), (CALM[key] + (later - CALM[key]) * np.clip((t - came - 3) / 2 if came is not None else 0, 0, 1)) * (soft if key == "spring" else 1))
+            if key == "lean":
+                learn = now
+            else:
+                b.g[key] = now
         b.g["max_rate"] = np.full((1, 1), min(CALM["max_rate"], 8 + 20 * t))                  # starts slowly: the way to level may be 10 deg
         x, ok, age = None, False, 0.0
         if pic:
@@ -88,14 +96,14 @@ def glance(world, wait=180):
         img, skin, ball = world.eye.img.copy(), world.eye.skin, world.eye.out[2]; c = see.outline(img)
         why = "Hands and ball away for a moment." if skin >= B.SKIN or ball else "Too much light on the paddle. Please switch off the extra lamps." if c is None else None
         if why is None:
-            x, off = min((sh.fit(c, p) for p in (d["pose"], (17, -1, 5.4, -1.7, 20, -6), (21, -2, 5.4, -2.1, 18.4, -8))), key=lambda r: r[1]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
+            x, off = min((sh.fit(c, p) for p in (d["pose"], (17, -1, 3.8, -1.6, 14.3, -6), (21, -2, 3.8, -2.1, 13.1, -8))), key=lambda r: r[1]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
             if good >= 3:                                        # three looks in a row: a lamp may just be going out
                 pad = sh.paddle(x); lean = np.array(d["lean"]) + see.lean_change(sh.paddle(d["pose"]), pad)
                 print(f"the paddle leans about {lean[0]:+.1f} deg forward, {lean[1]:+.1f} deg to the arm's left")
                 seen = deep(world.tilt() if hasattr(world, "tilt") else np.zeros(2))
                 if seen is not None:
                     print(f"the depth camera says {seen[0]:+.1f} deg forward, {seen[1]:+.1f} deg to the left: " + ("used" if np.abs(seen - lean).max() < 5 else "too far from the picture's, not used")); lean = seen if np.abs(seen - lean).max() < 5 else lean
-                if np.abs(lean).max() > 13:
+                if np.abs(lean).max() > 15:
                     raise B.Stop("that is too much to make up for: straighten the paddle in the jaws")
                 return pad, lean
         else:

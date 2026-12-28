@@ -113,6 +113,19 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 
 ![8 seconds, from the tripod](docs/first_balance_1227.jpg)
 
+## 27 Dec 2026, 19:45: why every ball left over the far edge
+
+- **The wrist camera's lens number was wrong: 315 px, it is about 205.** A helper found it: the ball seemed to answer forward tilt 1.9 times as strongly as side tilt, and lay "at 12 cm" where the rubber ends at 7.
+- **Checked from the outside with the tripod film** (431 pictures, the paddle's own edges as the ruler, no hand in the picture). For 1 cm of real way forward the old number reported 1.29 to 1.45 cm, 205 reports 0.89 to 1.06; sideways 0.9 with either. So the arm pushed too hard forward and back, and swung.
+  The size of the ball alone gives 225 to 250 px, so 205 may be a little low. The depth camera gives the blade: widest 7.5 cm from the far end, 14 cm across, rubber about 13 cm long.
+- **The limit on the learned lean** (12 deg, exactly the paddle's droop) was the second cause. It is gone; the tilt spent on the ball itself stays limited to 6.5 deg.
+- **Once the ball has settled (3 to 5 s) the steering gets softer:** quicker steering only answers the camera's noise.
+- The helper wanted to allow 4 deg of push with a hand in the picture. That failed the calmness test (6.2 deg of swing, limit 6), so it stays at 2. Price: with a first guess 3 deg wrong the first ball falls, the second stays.
+- **Pretend arm:** the ball stays a whole minute in 3 of 3 while the paddle droops 2 deg more; swing 1.2 to 1.9 deg after the first seconds. All 19 parts of `check.py` pass. **Not yet run on the real arm.**
+- `paddle.json`, used by `balance.py go`, still has the old lens number.
+
+![The tripod film as a ruler: rubber in blue, ball in green](docs/ruler_1227.jpg)
+
 ## 27 Dec 2026, evening: can it bounce the ball? (simulation only, nothing has moved)
 
 Felix's order: hold the ball steady first, then bounce it. A helper studied the second part with a pretend arm (`bounce_sim.py`); I recomputed the paper numbers and reran the simulation with other random seeds.

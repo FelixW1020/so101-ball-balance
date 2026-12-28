@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 again faults bus; do $PY check.py $p & done; wait      # sixteen independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 again faults bus; do $PY check.py $p & done; wait      # nineteen independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -161,6 +161,36 @@ def calm2():
     carried(range(4, 8), 1.0, 6.0)
 
 
+def minute(seed, wrong):
+    """The pass mark: the ball put on once, a whole minute, while the paddle droops 2 deg more in the jaws (as on 27 Dec 2026, 19:25)."""
+    import feel as F
+    w = B.Pretend("orange", None, seed=seed, **B.SPRUNG); put, Q, st = w.step, [], dict(falls=0, hand=1e9); start = w.p["lean"].copy(); at = np.random.default_rng(seed).uniform(-1.5, 1.5, 2)
+
+    def step(dt):
+        w.p["lean"] = start + np.array([2.0, .3]) * min(1, w.t / 60)
+        if w.t > 2.5 and st["hand"] == 1e9:
+            w.hand = lambda t: at; st["hand"] = w.t + 1
+        if w.hand and w.t > st["hand"]:
+            w.hand = None; w.near = w.t + .8
+        had = w.x is not None; put(dt); st["falls"] += had and w.x is None
+        if w.t > 9:
+            Q.append((*w.q, *(w.x if w.x is not None else (9, 9))))
+    w.step = step; a = 2.4 * seed; F.feel(w, w.pad, start + wrong * np.array([np.cos(a), np.sin(a)]), 65, say=quiet); Q = np.array(Q); swing = np.ptp(Q[:, 0] + 2 * np.linspace(9, 65, len(Q)) / 60)
+    must(f"one ball, a whole minute, the paddle droops 2 deg more, lean guessed {wrong} deg wrong", st["falls"] == 0 and swing < 8, f"{st['falls']} falls; from 9 s on: swing {swing:.1f} deg, ball within {np.percentile(np.linalg.norm(Q[:, 2:], axis=1), 95):.1f} cm")
+
+
+def minute1():
+    minute(1, 1.0)
+
+
+def minute2():
+    minute(2, 1.0)
+
+
+def minute3():
+    minute(3, 2.0)
+
+
 def again():
     """knocked off the paddle at 8 s and at 18 s, put back 2 s later: feel.py goes on by itself, and learns nothing from the hand"""
     import feel as F
@@ -275,6 +305,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))
