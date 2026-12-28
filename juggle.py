@@ -40,7 +40,7 @@ from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
 STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={}, air={})
 REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0, room=1.0)      # room: the depth camera's lean was right to .6 deg, what was learned from one ball to the next went up to 6 deg wrong. the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
 PLANNED = REAL | dict(servo="ahead", margin=0.0, dull=.002, lead=.012, e0=.66, plan=dict(aim=2.5, doubt=.3))      # wrist and ball planned together, four hits ahead (ahead.py), the ball 2.5 cm beyond the middle, where the same turn lifts more; the paddle gives back less of a faster ball. `--old`: without
-WAYS = PLANNED | dict(servo="rhythm", e0=.67, dull=.0005)                 # rhythm.json holds the rest, found by try_rhythm.py
+WAYS = PLANNED | dict(servo="rhythm", e0=.74, dull=.0005)                 # rhythm.json holds the rest, found by try_rhythm.py
 FALL, WAITS = .139, .9                                               # s a ball falls from 9.5 cm; s the ticks run before it begins
 HEIGHT = 4.5                                                         # cm: low hops need the least from this wrist
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
@@ -292,7 +292,7 @@ def main(a):
             if not stiffen(world.arm.bus, k):
                 raise B.Stop("the wrist motor keeps its stiffness")
         if way:
-            b = Bouncer(pad, lean, cam_delay=B.facts()["cam_delay"], **ways(way) | dict(e0=float(np.clip(opt("--e", .67), .55, .92)))); import rhythm; rhythm.library()
+            b = Bouncer(pad, lean, cam_delay=B.facts()["cam_delay"], **ways(way) | dict(e0=float(np.clip(opt("--e", WAYS["e0"]), .55, .92)))); import rhythm; rhythm.library()
         b = b or Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5 if "--old" in a or step == "swing" else HEIGHT), 3, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .66), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0, **(dict(dull=b.dull, high=dict(beat=9.5, swing=12.0, still=20.0)[way], first=6.0) if way else {})) if step == "air" else None
         if "--quick-wrist" in a:
             fast = True

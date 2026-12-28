@@ -428,6 +428,18 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - The ball learned a bounciness of .79 to .82 in four of six cases, not .67, and hops of 10 to 12 cm leave the picture (9 cm). That is where to look next: three of the five long rows ended lengthwise, forwards or backwards.
 - One round, six balls. How often it works is not known yet.
 
+## 28 Dec 2026, afternoon: what the 26-bounce round teaches (arm folded)
+
+- **Replay.** The recorded encoders and pictures, put through the program again, give exactly the live round: same phase and hits on all 5,995 steps. So changes can be judged on the real round.
+- **Livelier than believed.** With the moving paddle the bounciness is about .75 (each ball had learned .79 to .82), not .67. Every ball began with strokes that were too strong, up to 12 cm; the camera sees 9.
+  Beginning with .74 and hops of 7.8 cm in place of 8.8: 79 -> 88 % in the simulation with a ball like today's (500 new balls each), 83 -> 86 % for .66 to .80. **Taken over, not yet on the arm.**
+- **The hand under real play** is 10 % firmer than the round without a ball said (match with the film .926 -> .96). `hand.json` now comes from the ball round.
+- **The camera reads row by row**: a falling ball is 84 to 108 px high at 50 px width, a rising one 57 to 66, and the circle sticks to the lower end of the smear. Middle of the smear and .05 ms a row: height within a hop .37 -> .22 cm.
+  But in the replay the forecast gets only 5 to 10 % better, and not at all right after a hit. Not taken over.
+- **The ball's width at full resolution**: lengthwise .55 -> .31 cm on last night's round, .51 -> .58 on today's. Undecided, not taken over.
+- Still open: lengthwise the forecast is 1 to 2 cm off, last night .7. Balls 1 to 3 were lost that way.
+- **Wrong turns.** A "jump" of 5 cm lengthwise at every hit came from my own stretching of short hops; measured directly there is none. And two tables of the replay were void: a value was halved again with every job.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
