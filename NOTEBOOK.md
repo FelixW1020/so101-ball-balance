@@ -282,6 +282,12 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - What fails now is the third landing: the paddle is still on its way down (-10, -12, -18, -5, 5, 1 cm/s). With the made-up ball it was going up at 6 to 14 there.
 - What is different with the real ball: the paddle gives back less (.64 to .68 as learned by the program, .71 to .76 with the made-up ball), and the ball lands further towards the arm each time (1.4, 1.9, 3.0 cm), which asks for more tilt.
 
+## 27 Dec 2026, 23:03: how bouncy a hard surface is (surface.py, by ear)
+
+- The bare table: the ball keeps 90 % of its speed after a hop of 38 cm and 93 to 94 % on low hops. Three long rows of 13, 20 and 10 flights, each a clean series (1.6 to 7.5 ms off one constant ratio). The paddle keeps 66 to 69 % at 110 cm/s.
+- So it is the paddle that takes the energy, not the ball. The table is the best case: a thing held in the jaws gives way a little.
+- A light thing lying on the table would sound like the table. It has to be held by its handle or edge for the test, as the arm would hold it.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
