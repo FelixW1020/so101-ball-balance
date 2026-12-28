@@ -113,6 +113,20 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 
 ![8 seconds, from the tripod](docs/first_balance_1227.jpg)
 
+## 27 Dec 2026, evening: can it bounce the ball? (simulation only, nothing has moved)
+
+Felix's order: hold the ball steady first, then bounce it. A helper studied the second part with a pretend arm (`bounce_sim.py`); I recomputed the paper numbers and reran the simulation with other random seeds.
+
+- **Best height about 8 cm:** 255 ms in the air, 7 to 8 pictures per bounce, the wrist turning 36 deg/s at the hit, a swing of about 1.7 deg either way. At 2 cm friction swallows the stroke; the wrist camera sees the whole ball only up to about 7 cm.
+- **Wrist flex alone is enough.** It must be level at the moment of the hit. Lifting with the elbow as well did no better.
+- **Sideways drift adds up:** 1 deg of wrong tilt moves the next landing by 1.1 cm. Without steering the ball is gone after about 6 bounces.
+- **Simulated, 8 cm:** helper, 60 s, 200 runs: 99 % still going. My rerun, 15 s, 60 runs: all still going; with every unknown made worse 65 %, the worst run 2 bounces.
+  The controller in the simulation knows the simulator's physics, so this is an upper limit. The helper's guess for the real arm is 10 to 30 in a row after tuning.
+- **Weakest point: the grip.** A paddle that gives by up to 6 deg per g loses a third of the runs within 10 s. It has to be braced first.
+- **Must change first:** the ball finder's search box ends about 2.3 cm above the red, so it would lose a bouncing ball.
+- **Tests in order (pass marks proposed, not agreed):** drop the ball on the still paddle and time the bounces by sound (bounciness 0.7 to 0.9) / ball held at 0 to 8 cm, found in 90 % of pictures / strokes without a ball / drops with tilting only / one hit of 8 +- 2 cm, 8 of 10 / three in a row, then ten.
+- Sources: arXiv 2604.11349 (bounciness of ball and racket); Phys. Rev. E 63, 011902 (why hitting while the paddle slows down steadies the height).
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
