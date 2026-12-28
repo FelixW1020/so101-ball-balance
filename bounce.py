@@ -207,9 +207,11 @@ class Bouncer:
             return v, r, False
         return v + self.mid * ((top + low) / 2 - v), r + self.wide * (across / 2 - r), True
 
+    cut = 1.0                                                 # so much less a ball counts that the upper edge cuts off: with .6 of it left its size is off by 1.6 %, with .4 by 4 % (whole: .9)
+
     def look(self, t, u, v, r, top=None, low=None, across=None):
         """-> time taken, place in the room. top, low, across: the streak in the picture (see.streak), if it was measured"""
-        v, r, _ = self.middle(v, r, top, low, across)
+        share = min(max((v + r) / (2 * r), 0.0), 1.0); self.cut = 1.0 if share > .97 else (1 + 5 * (1 - share) ** 2) ** 2; v, r, _ = self.middle(v, r, top, low, across)
         t += self.row * 1e-3 * (v - 90) - self.delay; f, ro = self.was(t); a, b, h = self.spot(u, v, r); P, R = f * D + self.believed[0], ro * D + self.believed[1]
         return t, a + h * P, b + h * R, h - self.reach * (f - self.f0) * D - a * P - b * R
 
@@ -282,7 +284,7 @@ class Bouncer:
             self.proof += abs(off) < 1.2 and abs(z - self.held) > 1.0
         self.held = z; self.lost = 0; out = []
         for v, C, m, r, late in ((s[0], X, x, self.rx or .12 * self.blur, 0.0), (s[1], Y, y, self.ry or .01 * self.blur, 0.0), (s[2], Z, z, self.rz or .032 * self.blur, -s[2][1])):       # a camera later than thought shows a falling ball too high, a rising one too low
-            c = C[:, 0] + late * C[:, 3]; k = c / (c[0] + late * c[3] + r); d = m - v[0]; self.odd += .12 * (d * d / (c[0] + late * c[3] + 2 * r) - self.odd); out.append([a + float(g) * d for a, g in zip(v, k)]); C -= np.outer(k, c)
+            r *= self.cut; c = C[:, 0] + late * C[:, 3]; k = c / (c[0] + late * c[3] + r); d = m - v[0]; self.odd += .12 * (d * d / (c[0] + late * c[3] + 2 * r) - self.odd); out.append([a + float(g) * d for a, g in zip(v, k)]); C -= np.outer(k, c)
         z_ = out[2]; z_[2] = min(max(z_[2], .55), .95); self.seen = t; new = min(max(self.delay + z_[3], self.delay0 - .03), self.delay0 + .03); self.delay, z_[3] = new, 0.0
         for i in (0, 1):
             out[i][3] = min(max(out[i][3], self.first[i] - self.room), self.first[i] + self.room); self.believed[i] = out[i][3]

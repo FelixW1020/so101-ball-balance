@@ -124,11 +124,11 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
             X += V * dt; V[2] -= G * dt; h = zp(X[0], X[1])
             if X[2] < h:
                 lasthit = t; hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - dull * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
-                th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3
+                th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3; V[0] += c.get("shove", 0.0)
                 tops.append(V[2] ** 2 / 2 / G); near.append((t, X[0], X[1])); hitw.append((w0, *(th / D)))
                 if b.next and trace is None and hits > 2:
                     wrong.append((b.ends - t if b.plan else 0))
-                if (X[0] / 7.0) ** 2 + (X[1] / 7.2) ** 2 > 1:
+                if ((X[0] - c.get("rim", 0.0)) / (7.0 if "rim" not in c else 7.6)) ** 2 + (X[1] / 7.2) ** 2 > 1 or X[0] < c.get("wood", -99.0):
                     hits -= 1; over = "off the " + ("far edge" if X[0] > abs(X[1]) else "near edge" if -X[0] > abs(X[1]) else "side"); continue
                 if V[2] - w < 12:
                     over = "came to rest"; continue
@@ -145,7 +145,10 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
                     a_ = 2 * half; more = (mid - high * a_ / 2, mid + high * a_ / 2, a_)
                 pics.append((t + late, (uu, mid + miss, r_, *more) if ok else None))
             else:
-                pics.append((t + late, None if not ok else (uu + g.normal(0, c["px"]), vv + g.normal(0, c["px"] + .1 * blur), rr * bias * (1 + g.normal(0, c["size"])))))
+                k = 1.0
+                if c.get("cut") and vv < rr:                             # cut off by the upper edge: found less often and less exact (measured on 392 balls of the films of 28 Dec 2026)
+                    part = (vv + rr) / (2 * rr); ok = ok and g.random() < np.interp(part, (.35, .4, .5, .6, .75, .9), (.4, .5, .63, .76, .91, .97)); k = float(np.interp(part, (.3, .4, .5, .6, .75, .9), (6.9, 4.6, 3.0, 1.8, 1.3, 1.0))) * (4 if g.random() < .08 else 1)
+                pics.append((t + late, None if not ok else (uu + g.normal(0, c["px"] * k ** .5), vv + g.normal(0, c["px"] * k + .1 * blur), rr * bias * (1 + g.normal(0, c["size"] * k)))))
         if i % every == 0:
             pic = None
             while pics and pics[0][0] <= t:

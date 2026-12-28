@@ -134,8 +134,8 @@ RAYS = 64
 _RAY, _FAR = np.stack([np.cos(np.arange(RAYS) * 2 * np.pi / RAYS), np.sin(np.arange(RAYS) * 2 * np.pi / RAYS)], 1), np.linspace(.55, 1.5, 58)
 
 
-def rim(img, u, v, r):
-    """The ball near (u, v, r) measured at its edge, for sharp pictures (shutter 4 ms) -> u, v, r, or None. Along 64 rays the edge is where the ball's colour has fallen to half; through the points that agree goes
+def edge(img, u, v, r):
+    """The ball near (u, v, r) measured at its edge, for sharp pictures (shutter 4 ms) -> u, v, r, how many of 64 rays agree, or None. Along the rays the edge is where the ball's colour has fallen to half; through the points that agree goes
     a circle drawn out upright by its flight. Logo, tripod, fingers and the rubber below fall out as long as a quarter of the edge is clean. Halves the noise of the size: 2.9 -> 1.5 % (film of 28 Dec 2026, 14:46)"""
     long, n, i = 0.0, RAYS, np.arange(RAYS); H, W = img.shape[:2]
     for _ in range(2):                                                   # the second time from a better start
@@ -154,7 +154,49 @@ def rim(img, u, v, r):
         if (ok & (np.abs(e) < 1.8)).sum() < RAYS // 4 or not .6 * r < c[2] < 1.5 * r:
             return None
         u, v, r, long = map(float, c)
-    return u, v, r
+    return u, v, r, int((ok & (np.abs(e) < 1.8)).sum())
+
+
+def rim(img, u, v, r):
+    o = edge(img, u, v, r); return o and o[:3]
+
+
+def starts(m):
+    """Circles (u, v, r) to begin the search for the edge with, from every patch of the ball's colour. Cut off by the upper edge, the ball goes on beyond it."""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m); out = []
+    for j in range(1, n):
+        x, y, w, h, area = st[j]
+        if area < 250 or w < 20 or h < 8:
+            continue
+        k = (lab[y:y + h, x:x + w] == j).astype(np.uint8)
+        if h < 110 and w < 125:                                          # a patch of its own: the hull closes over logo and highlights
+            full = np.zeros_like(k); cv2.fillPoly(full, [cv2.convexHull(cv2.findContours(k, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0][0])], 1); wide = full.sum(1)
+            if y <= 1 and int(wide.argmax()) < 4:                        # only its lower part is seen: chord and depth give the circle
+                c = float(wide[:3].max()); r = (c * c / 4 + h * h) / (2 * h); out.append((x + np.flatnonzero(full[min(1, h - 1)]).mean(), h - r, r))
+            else:
+                out += [(x + w / 2, y + h - w / 2, w / 2), (x + w / 2, y + h / 2, w / 2)]
+        _, r, _, p = cv2.minMaxLoc(cv2.distanceTransform(cv2.copyMakeBorder(k, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)[1:-1, 1:-1])
+        if r > 13:                                                       # its colour runs into the rubber's: the thickest place
+            out += [(x + p[0], y + p[1], r + 1), (x + p[0], y + p[1], 1.35 * r)]
+    return out
+
+
+def sharp(img, air):
+    """The ball in a sharp picture (shutter 4 ms), also cut off by the upper edge or touching the rubber's colour -> (u, v, r) or None: of all circles over the paddle (`air`, see `above`) filled with
+    its colour the one with the most clean edge. In play it finds 581 of 733 pictures, `find` 472, some of them wrong (film of 28 Dec 2026, 15:14); the ball was out of sight in most of the others."""
+    m = mask(img[:235], "sharp"); best = None                          # row 185: a ball on the paddle is at 160 at most; lower down lies the wooden table
+    for s in starts(m):
+        o = edge(img, *s) if 15 < s[2] < 80 else None
+        if o is None or not 18 < o[2] < 62 or not -.3 * o[2] <= o[1] < 185 or not air(*o[:3]):
+            continue
+        d = np.zeros(img.shape[:2], np.uint8); cv2.circle(d, (int(round(o[0])), int(round(o[1]))), int(.8 * o[2]), 255, -1); b, _, r_, _ = cv2.mean(img, d); full = cv2.countNonZero(m & d[:235]) / max(cv2.countNonZero(d[:235]), 1)
+        inside = np.count_nonzero(o[1] + o[2] * _RAY[:, 1] > 2)          # so many rays end in the picture
+        if r_ - b < 40 or full < .72 or o[3] < .42 * inside and full < .93:
+            continue
+        score = o[3] * o[2] ** .5
+        if best is None or score > best[0]:
+            best = score, o[:3]
+    return best and best[1]
 
 
 def streak(m, u, v, r):
@@ -340,10 +382,13 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; o = find(small, self.colour, self.near, box=self.box, air=self.air) if self.look and not (self.red and rubber(small) is None) else None
-            if o and self.colour == "sharp":
+            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; whole = self.colour == "sharp" and callable(self.air)
+            o = None if not self.look or self.red and rubber(small) is None else sharp(small, self.air) if whole else find(small, self.colour, self.near, box=self.box, air=self.air)
+            if whole or not o:
+                pass
+            elif self.colour == "sharp":
                 o = rim(small, *o[:3]) or o
-            elif o and self.streak:                                        # + top, bottom, width of what the moving ball draws
+            elif self.streak:                                        # + top, bottom, width of what the moving ball draws
                 o = (*o, *(streak(mask(small[:235], self.colour), *o) or ()))
             self.out = (self.n, t, o)
             if self.film:
@@ -377,6 +422,35 @@ def pretend_paddle(f=430.0, up=6.5, behind=20.0, down=16.0):
     return Paddle(f, turn(behind, 0, -h), turn(1, 0, 0), turn(0, 1, 0))
 
 
+def test_sharp():
+    """`sharp` on drawn pictures: a pale ball before a dark room over red rubber; whole, with a logo, cut off by the upper edge, close to the rubber, drawn out by its flight, and no ball at all"""
+    rng = np.random.default_rng(0); bad = []; anywhere = lambda u, v, r: True
+
+    def scene(u=None, v=0.0, r=30.0, logo=False, long=0):
+        big = np.full((720, 1280, 3), (22, 26, 30), np.uint8); cv2.ellipse(big, (660, 400), (290, 110), 0, 0, 360, (70, 72, 175), -1); cv2.rectangle(big, (960, 440), (1280, 720), (120, 150, 170), -1)
+        if u is not None:
+            ball = np.zeros((720, 1280), np.float32)
+            for d in np.linspace(-long, long, 9):
+                one = np.zeros((720, 1280), np.float32); cv2.circle(one, (int(16 * 2 * u), int(16 * 2 * (v + d))), int(16 * 2 * r), 1.0, -1, cv2.LINE_AA, 4); ball += one / 9
+            paint = np.array((95, 150, 215), np.float32); big = (big * (1 - ball[..., None]) + paint * ball[..., None]).astype(np.uint8)
+            if logo:
+                cv2.rectangle(big, (int(2 * u - 34), int(2 * v + 4)), (int(2 * u - 6), int(2 * v + 32)), (25, 25, 25), -1)
+        img = cv2.resize(cv2.GaussianBlur(big, (0, 0), 2), (640, 360), interpolation=cv2.INTER_AREA).astype(float); return np.clip(img + rng.normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+    for name, a, px, size in (("whole", dict(u=350, v=90, r=30), 1.0, .03), ("logo", dict(u=350, v=90, r=30, logo=True), 1.0, .03), ("cut off, .7 left", dict(u=340, v=16, r=40), 2.0, .05), ("cut off, .5 left", dict(u=340, v=0, r=40), 4.0, .10), ("over the rubber", dict(u=330, v=140, r=24), 1.5, .06), ("flying", dict(u=350, v=90, r=30, long=4), 1.5, .06)):
+        o = sharp(scene(**a), anywhere)
+        if o is None or np.hypot(o[0] - a["u"], o[1] - a["v"]) > px or abs(o[2] / a["r"] - 1) > size:
+            bad.append((name, o))
+    if sharp(scene(), anywhere):
+        bad.append(("no ball", sharp(scene(), anywhere)))
+    if sharp(scene(350, -24, 30), anywhere):                             # a sliver: too little to say how large it is
+        bad.append(("a sliver", "counted"))
+    if sharp(scene(560, 215, 32), anywhere):
+        bad.append(("on the table", "counted"))
+    if sharp(scene(350, 90, 30), lambda u, v, r: False):
+        bad.append(("not over the paddle", "counted"))
+    print("FAIL" if bad else "ok  ", "sharp pictures: whole, logo, cut off, over the rubber, flying, none", bad or ""); return not bad
+
+
 def test():
     rng = np.random.default_rng(0); true = pretend_paddle(); back = None
     if len(sys.argv) > 2:
@@ -398,7 +472,7 @@ def test():
 if __name__ == "__main__":
     (HERE / "runs").mkdir(exist_ok=True); cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "test":
-        sys.exit(0 if test() else 1)
+        sys.exit(0 if all([test(), test_sharp()]) else 1)
     elif cmd == "look":
         c = sys.argv[sys.argv.index("--ball") + 1] if "--ball" in sys.argv else "orange"; e = Eye(colour=c); e.start(); time.sleep(1.5); img, o = e.img.copy(), e.out; e.stop()
         print("found (across, down, radius px):", o[2])

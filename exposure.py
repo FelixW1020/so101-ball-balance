@@ -40,7 +40,7 @@ def chosen():
 
 # Sharp pictures show the ball as large as it is: .96 to 1.02 times where it touched the middle of the paddle, 1.04 to 1.07 at the far edge (film of 28 Dec 2026, 14:46). The -10 % of the blurred ones, kept by mistake in that
 # round, put it 1 to 2.5 cm too close to the hand, and the paddle pushed it over the far edge.
-SHARP = dict(rs=.02, hs=0.0, zoff=0.0, rx=.3, ry=.015, rz=.06)
+SHARP = dict(rs=0.0, hs=0.0, zoff=0.0, rx=.15, ry=.015, rz=.06)
 
 
 def differs(now, margin, sight):

@@ -7,7 +7,7 @@ The wrist camera sees the ball. No training and no GPU: a filter works out where
 
 ## Where it stands (28 Dec 2026)
 
-**Bouncing: 26 in a row on the real arm** (28 Dec, 12:03; counted from the wrist camera's pictures alone, the program itself counted 24). One round, six dropped balls: 10, 24, 13, 12, 7 and 3 hits by the program's count. The best on the evening before was 8.
+**Bouncing: 34 in a row on the real arm** (28 Dec, 15:14; 35 touches in the wrist camera's film). That round, eleven dropped balls: 2, 11, 34, 14, 1, 3, 1, 4, 2, 12 and 27 hits. Over all four rounds of that day 14 of 44 balls made 10 or more. The best on the evening before was 8.
 How often it gets past 10 is not known yet; one round is too few.
 
 **Balancing**

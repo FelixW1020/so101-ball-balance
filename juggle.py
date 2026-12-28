@@ -85,10 +85,10 @@ class Air:
 
 
 def ways(kind):
-    """what the Bouncer needs for `--way`: settings found on the pretend arm, and the hand as last seen in a film, if hand.py kept one"""
+    """what the Bouncer needs for `--way`: settings found on the pretend arm (but aimed at the middle of the rubber, which runs from -7.0 to +6.4 cm), and the hand as last seen in a film, if hand.py kept one"""
     import hand
     import rhythm
-    k = rhythm.settings(kind); own = hand.current(); return WAYS | dict(start=kind, height=k["hop"], plan=k | dict(stiff=None) | (dict(hand=own) if own else {}))      # stiff=None: WM.FLEX already is what --stiff made it
+    k = rhythm.settings(kind); own = hand.current(); return WAYS | dict(start=kind, height=k["hop"], plan=k | dict(stiff=None) | (dict(aim=-.3) if kind == "beat" else {}) | (dict(hand=own) if own else {}))      # stiff=None: WM.FLEX already is what --stiff made it
 
 
 class Timing:
@@ -114,12 +114,19 @@ class Timing:
         k = np.ceil((t + self.zero - self.began) / self.every); return self.began + k * self.every - self.zero + self.g.normal(.02, .035)
 
 
+def hint(x, y, limit=2.5):
+    """What to say about a ball that first met the paddle x cm forward and y cm to the arm's left of the middle, or None if that was good. On 28 Dec 2026, 15:14, balls within 2.5 cm made 11, 34, 14 and 27 hits, those further off mostly 1 or 2"""
+    if not max(abs(x), abs(y)) > limit:
+        return None
+    return ("Closer to the arm." if x > 0 else "Farther from the arm.") if abs(x) >= abs(y) else "More to the arm's right." if y > 0 else "More to the arm's left."
+
+
 def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None):
     """-> what happened: for `swing` the planned ends and speeds, otherwise one entry per ball"""
-    out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; bell = bool(b.start == "swing" or b.start == "beat") and air is None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
+    out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; came = None; bell = bool(b.start == "swing" or b.start == "beat") and air is None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
 
     def decide(k, t, tilt, pic):
-        nonlocal over, at, heard, bell
+        nonlocal over, at, heard, bell, came
         if timing and timing.zero is None:
             timing.begin(L.t0)
             if air:
@@ -127,6 +134,8 @@ def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None)
         got = (pic[1] - t0, *map(float, pic[2])) if pic and pic[2] and todo is None else None
         got = (air.seen(b.past[-1][0], b.past[-1][1:]) if b.beat else None if b.servo == "rhythm" else air.seen(t, tilt)) if air else got      # the hidden play: the ball meets the hand, not what the encoders show
         goal = b.tick(t, tilt, got); s = b.state(); notes.append((t, *(got[:4] if got else (np.nan,) * 4), dict(wait=0, join=1, bounce=2, settle=3)[b.phase], b.hits, *(s["place"] or (np.nan,) * 3), *(b.next or (np.nan,) * 3), *b.lean, b.e, b.ref[0][0], b.ref[1][0], b.past[-1][1], *(got[4:7] if got and len(got) > 6 else (np.nan,) * 3)))
+        if b.phase in ("join", "bounce") and b.done and came is None and s["place"]:
+            came = s["place"][:2]                               # about where it first met the paddle
         if todo is not None:
             if t > at:
                 if not todo:
@@ -135,8 +144,11 @@ def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None)
         elif b.over:
             if over is None:
                 over = t; out.append(dict(t=round(t, 2), hits=b.hits, strokes=b.active, why=b.why, tops=[round(float(x), 1) for x in b.tops], e=round(b.e, 2), lean=[round(float(x), 1) for x in b.lean])); late = timing.learn() if timing else None; out[-1] |= dict(late=round(1000 * late)) if late is not None else {}; say(f"  ball {len(out)}: {b.hits} hits, {b.active} strokes; {b.why}" + (f"; it landed {1000 * late:+.0f} ms from the beat" if late is not None else ""))
+                tip = hint(*came) if came and b.hits < 10 else None; out[-1] |= dict(came=[round(float(v), 1) for v in came]) if came else {}; came = None
+                if tip and not air and hasattr(world, "speak"):
+                    world.speak(tip)
             elif t > over + 1.5:
-                b.again(); over = None
+                b.again(); over = came = None
                 if air:
                     air.drop(timing.next(t + 2.4) if timing else t + (2.5 if b.beat else 1.0))
                 elif b.start == "still" or b.servo != "rhythm":
