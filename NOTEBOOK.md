@@ -288,7 +288,7 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - So it is the paddle that takes the energy, not the ball. The table is the best case: a thing held in the jaws gives way a little.
 - A light thing lying on the table would sound like the table. It has to be held by its handle or edge for the test, as the arm would hold it.
 
-## 27 Dec 2026, 23:30: looking ahead, in the simulation, with the paddle as it is
+## 27 Dec 2026, 23:13: looking ahead, in the simulation, with the paddle as it is
 
 - Felix wants to keep his paddle, so the simulation now has its real bounciness (.66 at 100 cm/s, less for a faster ball). The program of 22:58 then makes 4 hits a ball in it, as on the arm.
 - `ahead.c`, `ahead.py`: wrist and ball are worked out together, four hits ahead, about 500 goal sequences at each tick. The paddle may start back before the hit, and the ball is played 2.5 cm beyond the middle, where the same turn lifts more. 9 to 12 hits instead of 4.
