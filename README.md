@@ -16,7 +16,7 @@ The wrist camera sees the ball. No training and no GPU: a filter works out where
 
 - **The pass mark is still open:** 60 s without a drop in 3 of 5 tries, set before the first try.
 - **In progress:** rolling the ball along figures (`feel.py --show`: circle, eight, four corners). First round on the real arm: up to 58 s with one ball, circles and eights recognisable but rough, 1 to 3 cm off.
-- **Later:** bouncing the ball. So far a simulation (`bounce_sim.py`).
+- **Next, not working yet:** bouncing the ball. First round on the real arm: it noticed all nine dropped balls and swung at eight, but too late (the paddle was fastest 40 to 80 ms after the ball had landed). The wrist reacts later than the simulation assumed.
 
 What went wrong on the way, and how it was found: [`NOTEBOOK.md`](NOTEBOOK.md). The three that mattered most:
 1. The camera's lens number was 1.5 times too long, so the arm pushed too hard forward and back. Found from the ball's own motion, confirmed with a second camera.
@@ -52,8 +52,8 @@ Fold the arm between rounds: holding the paddle heats the elbow, and nothing wat
 - `show.py`: the figures
 - `depth.py`: reads the Orbbec Astra depth camera on a Mac and measures how the paddle leans
 - `balance.py`: the pretend arm, and the older, step by step way (`measure`, `calibrate`, `tilt`, `go`)
-- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, tilt only, one stroke, three, until it falls (written, not yet run on the arm)
+- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, tilt only, one stroke, three, until it falls (run on the arm up to one stroke; the strokes come too late). `flick`: quick tilts that show how late the wrist is
 - `drops.py`: first step towards bouncing: drop the ball on the still paddle, measures how bouncy it is (sound) and how well the camera follows it
-- `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one); tried on a pretend arm only. `try_bounce.py`, `try_phases.py`: those tries
+- `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one); works on the pretend arm, not yet on the real one. `try_bounce.py`, `try_phases.py`: those tries
 - `bounce_sim.py`: a study of bouncing the ball, simulation only
 - `check.py`: the whole chain without the arm, and faults that must be caught
