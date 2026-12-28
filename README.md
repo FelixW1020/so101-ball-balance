@@ -52,6 +52,7 @@ Fold the arm between rounds: holding the paddle heats the elbow, and nothing wat
 - `show.py`: the figures
 - `depth.py`: reads the Orbbec Astra depth camera on a Mac and measures how the paddle leans
 - `balance.py`: the pretend arm, and the older, step by step way (`measure`, `calibrate`, `tilt`, `go`)
+- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, tilt only, one stroke, three, until it falls (written, not yet run on the arm)
 - `drops.py`: first step towards bouncing: drop the ball on the still paddle, measures how bouncy it is (sound) and how well the camera follows it
 - `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one); tried on a pretend arm only. `try_bounce.py`, `try_phases.py`: those tries
 - `bounce_sim.py`: a study of bouncing the ball, simulation only

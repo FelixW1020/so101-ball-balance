@@ -1,0 +1,211 @@
+"""Bounces the ball on the paddle, on the real arm, in careful steps. Do them in this order and look at the result of each:
+
+    source ~/so101/config.sh
+    $PY juggle.py swing --i-may-move-the-arm      # no ball: twelve strokes, from 10 to 25 cm/s. Does the wrist do what it is told, does the paddle stay put?
+    $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
+    $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
+    $PY juggle.py three --i-may-move-the-arm      # three strokes
+    $PY juggle.py go    --i-may-move-the-arm      # until it falls
+    options: [--seconds 60] [--height 6] [--e .68] (how bouncy, from drops.py)
+    $PY juggle.py test                            # on a pretend arm
+    $PY juggle.py runs/<folder>                   # the numbers of a round again
+
+bounce.py decides; this only connects it to the arm, the camera and the microphone, and writes everything down. All of balance.py's stops hold (heat, a
+wrist that does not follow, an arm that is pushed). The ball: held still over the middle, 8 to 10 cm up, let go, hand away at once.
+"""
+from __future__ import annotations
+
+import json
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+sys.dont_write_bytecode = True
+import balance as B  # noqa: E402
+import see  # noqa: E402
+from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
+
+STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={})
+SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
+EVERY, WIND = 1.3, .22                                               # s from stroke to stroke; s a stroke takes: the time between two hits at 6 cm
+
+
+def swing(b, t, speed):
+    """a stroke as for a ball, with none there: level at the end and `speed` upwards"""
+    up, ta, lev = b.reach * D, t + b.ahead, b.level(); k = [b.at(i, ta) for i in (0, 1)]
+    b.plan = [stroke(*k[0], lev[0], -speed / up, -b.ease / up, WIND), stroke(*k[1], lev[1], 0.0, 0.0, WIND)]; b.starts, b.ends, b.aim, b.used = ta, ta + WIND, (99.0, 99.0), None
+
+
+def play(world, b, step, seconds, L, say=print):
+    """-> what happened: for `swing` the planned ends and speeds, otherwise one entry per ball"""
+    out, t0, notes = [], world.now(), []; over = None; heard = None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
+
+    def decide(k, t, tilt, pic):
+        nonlocal over, at, heard
+        got = (pic[1] - t0, *map(float, pic[2])) if pic and pic[2] and todo is None else None
+        goal = b.tick(t, tilt, got); s = b.state(); notes.append((t, *(got or (np.nan,) * 4), dict(wait=0, join=1, bounce=2, settle=3)[b.phase], b.hits, *(s["place"] or (np.nan,) * 3), *(b.next or (np.nan,) * 3), *b.lean, b.e, b.ref[0][0], b.ref[1][0]))
+        if todo is not None:
+            if t > at:
+                if not todo:
+                    return None
+                v = todo.pop(0); swing(b, t, v); out.append(dict(speed=v, ends=b.ends)); at = t + EVERY
+        elif b.over:
+            if over is None:
+                over = t; out.append(dict(t=round(t, 2), hits=b.hits, strokes=b.active, why=b.why, tops=[round(float(x), 1) for x in b.tops], e=round(b.e, 2), lean=[round(float(x), 1) for x in b.lean])); say(f"  ball {len(out)}: {b.hits} hits, {b.active} strokes; {b.why}")
+            elif t > over + 1.5:
+                b.again(); over = None; world.beep()
+        return goal
+    try:
+        L.run(decide, seconds)
+    finally:
+        if todo is None and b.phase in ("join", "bounce"):
+            out.append(dict(t=round(world.now() - t0, 2), hits=b.hits, strokes=b.active, why="time was up"))
+        play.notes = np.array(notes)
+    return out
+
+
+def swings(log, out, reach=22.0):
+    """What the wrist made of each stroke -> rows: asked cm/s, done at the end, fastest, ms early (-) or late, deg off level at the end"""
+    t, q = log[:, 0], log[:, 1]; rows = []
+    for s in out:
+        m = (t > s["ends"] - .15) & (t < s["ends"] + .12)
+        if m.sum() < 10:
+            continue
+        T, v = t[m], -np.gradient(np.convolve(np.pad(q[m], 2, "edge"), np.ones(5) / 5, "valid"), t[m]) * reach * D; before = q[(t > s["ends"] - .6) & (t < s["ends"] - .3)]
+        rows.append((s["speed"], np.interp(s["ends"], T, v), v.max(), 1000 * (T[v.argmax()] - s["ends"]), np.interp(s["ends"], t, q) - before.mean()))
+    return np.array(rows).reshape(-1, 5)
+
+
+def report(folder, say=print):
+    folder = Path(folder); d = json.loads((folder / "juggle.json").read_text()); log = np.load(folder / "log.npz")["log"]
+    if d["step"] == "swing":
+        R = swings(log, d["out"])
+        for v in sorted(set(R[:, 0])):
+            r = R[R[:, 0] == v]; say(f"asked {v:.0f} cm/s: at the end {r[:, 1].mean():.0f} ({', '.join(f'{x:.0f}' for x in r[:, 1])}), fastest {r[:, 2].mean():.0f}, {r[:, 3].mean():+.0f} ms from the end, {r[:, 4].mean():+.1f} deg off level there")
+        return R
+    for i, o in enumerate(d["out"]):
+        say(f"ball {i + 1} at {o['t']} s: {o['hits']} hits, {o['strokes']} strokes; {o['why']}; tops {o.get('tops')} cm; bounciness {o.get('e')}, lean {o.get('lean')}")
+    if (folder / "sound.wav").exists():
+        import wave
+
+        import drops
+        w = wave.open(str(folder / "sound.wav")); x = np.frombuffer(w.readframes(w.getnframes()), np.int16); k = drops.knocks(x, w.getframerate())[:, 0]; best = []; run = []
+        for a in k:                                                  # hits follow each other by .1 to .4 s
+            run = run + [a] if run and .1 < a - run[-1] < .4 else [a]; best.append(list(run))
+        long = max(best, key=len, default=[]); say(f"by the sound: the longest row is {len(long)} hits, {np.round(1000 * np.diff(long)).astype(int).tolist()} ms apart")
+    return d["out"]
+
+
+def main(a):
+    import feel as F
+    step = a[0]; opt = lambda k, v: float(a[a.index(k) + 1]) if k in a else v; seconds = min(opt("--seconds", 60.0), 180.0)
+    if step == "swing":
+        seconds = 2.5 + EVERY * (len(SPEEDS) + 1)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, signal.default_int_handler)
+    folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; out = []; play.notes = np.zeros(0)
+    try:
+        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
+        b = Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.0), 4, 9)), e0=float(np.clip(opt("--e", .68), .55, .92)), cam_delay=B.facts()["cam_delay"], **STEPS.get(step, {}))
+        if step == "swing":
+            world.speak("Swinging without a ball. Hands away.")
+        else:
+            import drops
+            mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle.")
+        out = play(world, b, step, seconds, L)
+        if step == "swing":
+            time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
+        world.speak("Thank you.")
+    except (B.Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
+        print(f"\nstopped: {e or 'by hand'}. The arm holds where it is.")
+    finally:
+        if L:
+            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes); (folder / "juggle.json").write_text(json.dumps(dict(step=step, out=out, lean=list(map(float, lean)))))
+        if mic:
+            try:
+                mic.wait(5)
+            except subprocess.TimeoutExpired:
+                mic.terminate(); mic.wait(3)
+        if world:
+            world.close(); print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
+    if L and len(L.log) > 100:
+        report(folder)
+
+
+class Toy:
+    """A pretend arm with a ball that bounces, for trying this program. The class itself is tried harder in try_bounce.py"""
+
+    def __init__(self, pad, lean, seed=0, e=.68):
+        self.g = np.random.default_rng(seed); self.pad, self.lean, self.e = pad, np.array(lean, float), e; self.t = 0.0; self.q = -self.lean.copy(); self.v = np.zeros(2); self.goals = [(0.0, self.q.copy())]; self.out = (0, 0.0, None); self.shots = []; self.next = 0.0; self.n = 0
+        n = np.cross(pad.fwd, pad.left); self.up = -n if n[1] > 0 else n; self.X = None; self.free = 1.5; self.hits = []; self.said = []; self.f0 = self.q[0]; self.new()
+
+    def new(self):
+        self.X = np.array([*self.g.uniform(-1, 1, 2), 9.0]); self.V = np.zeros(3); self.hits.append(0)
+
+    def now(self):
+        return self.t
+
+    def wait(self, t):
+        while self.t < t - 1e-9:
+            self.step(.001)
+
+    def step(self, dt):
+        self.t += dt; goal = next(g for s, g in reversed(self.goals) if s <= self.t - .006 or s == 0.0)
+        for i, (w, z, rub, sag) in enumerate((FLEX, ROLL)):
+            pull = goal[i] - self.q[i] + sag; v = self.v[i]
+            if v == 0 and abs(pull) < 1.3 * rub:
+                continue
+            nv = v + dt * (w * w * (pull - rub * np.sign(v or pull)) - 2 * z * w * v); self.v[i] = 0.0 if nv * v < 0 and abs(pull) < 1.3 * rub else nv; self.q[i] += self.v[i] * dt
+        P, R = (self.q + self.lean) * D; w = -22 * self.v[0] * D
+        if self.X is not None and self.t > self.free:
+            self.X = self.X + self.V * dt; self.V[2] -= G * dt; h = -22 * (self.q[0] - self.f0) * D - self.X[0] * P - self.X[1] * R
+            if self.X[2] < h:
+                off = np.hypot(*self.X[:2]) > 7; vr = w - self.V[2]; self.hits[-1] += not off; self.V[:2] = .6 * self.V[:2] + (1 + self.e - .5) * vr * np.array([P, R]); self.V[2] = w + self.e * vr; self.X[2] = h + 1e-3
+                if off or self.V[2] < 15:                            # gone, or it lies there and is picked up; the next one comes 3 s later
+                    self.X = None; self.free = self.t + 4.0; self.new()
+        if self.t >= self.next:
+            self.next += 1 / 30; x = self.X; z0 = x[2] + 22 * (self.q[0] - self.f0) * D; C = self.pad.o + self.pad.fwd * (x[0] - z0 * P) + self.pad.left * (x[1] - z0 * R) + self.up * (z0 + x[0] * P + x[1] * R)
+            uv = 320 + self.pad.f * C[0] / C[2], 180 + self.pad.f * C[1] / C[2], self.pad.f * 2 / C[2] * self.g.normal(1, .015); self.shots.append((self.t + .046, uv if uv[1] > 5 and self.g.random() > .05 else None))
+        while self.shots and self.shots[0][0] <= self.t:
+            t, uv = self.shots.pop(0); self.n += 1; self.out = (self.n, t, uv)
+
+    def tilt(self):
+        return np.round(self.q / .0879) * .0879
+
+    def send(self, goal):
+        self.goals = self.goals[-12:] + [(self.t, np.round(np.asarray(goal) / .0879) * .0879)]
+
+    def picture(self):
+        return self.out
+
+    def beep(self, name=""):
+        self.said.append("beep")
+
+
+def test(quiet=True):
+    """every step on the pretend arm"""
+    d = json.loads((B.HERE / "shape.json").read_text()); pad = see.Shape(*(d[k] for k in "fabe")).paddle(d["pose"]); lean = (9.3, 5.4); good = True; say = (lambda *a: None) if quiet else print
+    w = Toy(pad, lean); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.0, 5.0), e0=.68); out = play(w, b, "swing", 2.5 + EVERY * 13, L, say); R = swings(np.array(L.log), out); err = np.abs(R[:, 1] - R[:, 0]).max(); ok = len(R) == 12 and err < 7 and np.abs(R[:, 4]).max() < 1.2; good &= ok
+    print("ok  " if ok else "FAIL", f"swing: {len(R)} strokes, worst {err:.1f} cm/s from what was asked, {np.abs(R[:, 4]).max():.1f} deg off level")
+    for step, least, most in (("tilt", 2, 9), ("one", 3, 11), ("three", 5, 13), ("go", 12, 999)):
+        H, S = [], []
+        for seed in range(3):
+            w = Toy(pad, lean, seed); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), e0=.68, **STEPS[step]); out = play(w, b, step, 16.0, L, say); H += w.hits[:-1] if len(w.hits) > 1 and step != "go" else w.hits[:1]; S += [o["strokes"] for o in out]; q = np.array(L.log); jump = np.abs(np.diff(q[:, 3:5], axis=0)).max(); far = np.abs(q[:, 3:5] + w.lean).max()
+        want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
+        print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
+    return bool(good)
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["test"]:
+        sys.exit(not test("-v" not in a))
+    if a and Path(a[0]).is_dir():
+        report(a[0]); sys.exit()
+    if not a or a[0] not in ("swing", *STEPS) or "--i-may-move-the-arm" not in a:
+        sys.exit(__doc__)
+    main(a)

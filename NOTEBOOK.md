@@ -186,6 +186,15 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - Not solved: a hand waving the ball starts strokes in 20 % of tries; the paddle can overshoot its planned 28 cm/s to about 39; the change from bouncing to `feel.py`'s balancing is untested.
 - Order for the real arm: drops on the still paddle (`drops.py`), strokes without a ball, tilting only, one stroke, three strokes.
 
+## 27 Dec 2026, 21:21: the drop test on the real arm
+
+- Paddle held level and still (lean 9.3 deg forward, 5.4 left by the depth camera), Felix dropped the ball, 8 good drops.
+- **Bounciness 0.67** (0.64 to 0.71 in six clean rows), lower than the 0.75 to 0.85 the simulation assumed. The paddle was not braced: part of it may be the grip giving. To keep a ball at 6 cm the paddle now needs about 21 cm/s at the hit in place of 12.
+- **The camera follows a flying ball.** Flights with a top up to 9 cm: found in 62 of 66 pictures in the 12 flights with enough pictures for a fit (a 13th, 0.13 s long, had too few); the fall comes out at 945 cm/s2 (981 is true), so lengths are right to about 4 %. Smear is no obstacle. Higher than 9 cm the ball leaves the picture, as computed.
+- The program first said "0 drops": a bounce rings on for 0.2 s and the next ones are ten times quieter, so my knock finder threw them away; and the film was laid over the sound where the ball lay still, which fits any flight. Both mended in `drops.py`, the numbers above are from the mended one.
+- With 0.65 to 0.72 the pretend arm still bounces, but less surely: 75 to 81 % going after 8 s at 4, 6 and 8 cm (16 drops each); what ends it is a ball that hops too low in the first hits.
+- `juggle.py` connects the bouncing controller to the arm. Steps: swings without a ball, tilt only, one stroke, three, free. On its pretend arm all five pass.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

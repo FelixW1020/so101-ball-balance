@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 show1 show2 show3 drops again faults bus; do $PY check.py $p & done; wait      # twenty-three independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 show1 show2 show3 drops juggle again faults bus; do $PY check.py $p & done; wait      # twenty-four independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -202,6 +202,12 @@ def drops():
     must("bounciness and fall of a dropped ball", D.test())
 
 
+def juggle():
+    """juggle.py: swings, then drops with no, one, three and any number of strokes, on its pretend arm"""
+    import juggle as J
+    must("bouncing, step by step", J.test())
+
+
 def show1():
     figures(["circle", "eight"], 1, 1.2)
 
@@ -340,6 +346,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "show1", "show2", "show3", "drops", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "show1", "show2", "show3", "drops", "juggle", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))

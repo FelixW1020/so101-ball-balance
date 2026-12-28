@@ -28,19 +28,21 @@ import see  # noqa: E402
 G, MIC, CAM = 981.0, "ORBBEC Audio Device", .046                      # the microphones in the depth camera on the tripod, half a metre from the paddle (the wrist camera has none; a fixed delay does no harm, only gaps count); s from a picture being taken to its arrival
 
 
-def knocks(x, rate):
-    """sound -> times of short, hard knocks (s) and how loud each is"""
+def knocks(x, rate, up=2.6):
+    """sound -> times of short, hard knocks (s) and how loud each is, in times the room's noise. A bounce rings on for .2 s and the next ones are ten
+    times quieter: so each knock only has to stand out from the 12 ms before it"""
     from scipy.signal import butter, sosfilt
-    y = np.abs(sosfilt(butter(4, (1500, min(9000, rate * .45)), "band", fs=rate, output="sos"), x.astype(float))); w = max(1, int(rate * .002)); e = np.convolve(y, np.ones(w) / w)[:len(y)]
-    step = max(1, int(rate * .0005)); e = e[: len(e) // step * step].reshape(-1, step).max(1); dt = step / rate; n = int(.03 / dt); calm = np.median(e) + 1e-9; out = []
-    before = np.array([e[max(0, i - n):max(1, i - 2)].mean() if i > 2 else e[0] for i in range(len(e))])
-    for i in np.flatnonzero((e > 8 * calm) & (e > 4 * before)):
-        if not out or i * dt - out[-1][0] > .035:
-            top = i + int(e[i:i + int(.01 / dt)].argmax()); rise = i + int(np.argmax(e[i:top + 1] > .5 * e[top])); out.append((rise * dt, float(e[top])))
+    y = np.abs(sosfilt(butter(4, (2000, min(9000, rate * .45)), "band", fs=rate, output="sos"), x.astype(float))); w = max(1, int(rate * .0015)); e = np.convolve(y, np.ones(w) / w)[:len(y)]
+    step = max(1, int(rate * .0005)); e = e[: len(e) // step * step].reshape(-1, step).max(1); dt = step / rate; m = int(.012 / dt); calm = np.median(e) + 1e-9; out = []
+    for i in np.flatnonzero(e > 2.2 * calm):
+        if i > m + 2 and i < len(e) - 10 and e[i] > up * np.median(e[i - m:i - 2]):
+            top = i + int(e[i:i + 8].argmax())
+            if not out or top * dt - out[-1][0] > .03:
+                out.append((top * dt, float(e[top] / calm)))
     return np.array(out).reshape(-1, 2)
 
 
-def series(t, least=3, lo=.5, hi=.97):
+def series(t, least=2, lo=.5, hi=.97):
     """Knock times -> the runs of bounces in them: each gap is `e` times the one before, the first between .12 and .6 s. -> [(first knock, gaps)]"""
     t = np.asarray(t); out = []; used = -1.0
     for i in range(len(t)):
@@ -90,7 +92,7 @@ def flights(pics, hits, least=4):
 
 def report(folder, say=print, phone=False):
     folder = Path(folder); d = json.loads((folder / "drops.json").read_text()); w = wave.open(str(folder / "sound.wav")); rate = w.getframerate(); x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())[:, 0]
-    k = knocks(x, rate); runs = series(k[:, 0]); e = bounciness(runs); say(f"{len(k)} knocks, {len(runs)} drops with three flights or more")
+    k = knocks(x, rate); runs = series(k[:, 0]); e = bounciness(runs); say(f"{len(k)} knocks, {len(runs)} drops with two flights or more")
     for t0, g in runs:
         say(f"  at {t0:5.1f} s: flights {', '.join(f'{1000 * v:.0f}' for v in g[:7])} ms -> tops {', '.join(f'{G * v * v / 8:.1f}' for v in g[:7])} cm; bounciness {', '.join(f'{v:.2f}' for v in (g[1:] / g[:-1])[:6])}")
     if len(e):
@@ -100,8 +102,9 @@ def report(folder, say=print, phone=False):
         H = np.concatenate([t0 + np.concatenate([[0], np.cumsum(g)]) for t0, g in runs])
         for lag in np.arange(*span, .004):
             F = np.vstack([flights(P + np.array([lag, 0, 0, 0]), t0 + np.concatenate([[0], np.cumsum(g[:4])])) for t0, g in runs]); ok = np.isfinite(F[:, 4])
-            if ok.sum() >= 2 and (best is None or np.median(F[ok, 4]) + 2 * (ok.mean() < .5) < best[0]):
-                best = np.median(F[ok, 4]) + 2 * (ok.mean() < .5), lag, F
+            if ok.sum() >= 2 and np.median(F[ok, 2]) > 300:                # a ball that lies still fits any flight: it has to fall
+                q = np.median(F[ok, 4]) + 2 * (ok.mean() < .5)
+                best = (q, lag, F) if best is None or q < best[0] else best
     if best:
         F = best[2]; ok = np.isfinite(F[:, 2]); pull = np.median(F[ok, 2]); say(f"in flight: found in {F[:, 5].sum() / F[:, 6].sum():.0%} of the pictures; seems to fall at {pull:.0f} cm/s2 (981 is right: lengths are {pull / G:.2f} times what they should be), {best[0]:.2f} cm rough; clocks {best[1]:+.2f} s")
         return dict(e=e, pull=pull, found=F[:, 5].sum() / F[:, 6].sum(), rough=best[0], flights=F)
