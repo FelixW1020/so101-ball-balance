@@ -256,6 +256,13 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - It stopped itself in the second slow lift, as it should. The elbow had gone up .8 deg at once; it did not come down with its goal 3.1 deg below it: the gears rub so much under the paddle's weight that they nearly hold it alone. The program allowed 2.5 deg of extra push.
 - On the pretend arm the same stop, word for word, comes with .70 Nm of friction in the elbow and not with .55; .15 had been assumed. The program may now push 4.5 deg; the 3 cm limit is unchanged.
 
+## 27 Dec 2026, 22:32: the elbow lifts, but no better than the wrist
+
+- `lift.py go`, no ball, all eleven lifts done, no stop. Upward speed at the planned moment for 15, 20 and 25 cm/s asked: elbow alone 12, 19, 17 to 21; elbow and wrist together 13, 22, 19 to 20. The wrist alone had done 13 to 14, 18 to 20, 25 to 26 in tonight's two swing rounds with the brace.
+- At 25 cm/s the elbow was fastest 28 ms and both together 73 ms after the planned moment, the wrist 4 to 17 ms before it. Friction from the slow lifts: elbow 2.0 deg of goal, wrist 1.0. The shoulder gave up to 1.0 deg. The elbow warmed from 39 to 43 C.
+- So the elbow is dropped: weaker, stickier and later where it counts.
+- What the comparison shows about the wrist: a stroke planned 220 ms ahead comes on time and at full speed. With the ball it had 70 to 200 ms. The wrist is good enough once the ball bounces in a rhythm it can plan for; the start is what fails.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
