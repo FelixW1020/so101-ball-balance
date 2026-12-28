@@ -104,10 +104,12 @@ def deep(tilt):
 
 def glance(world, wait=180):
     """Where the paddle lies in the jaws and how it leans, from one look at its empty red side. Says what is in the way and waits."""
-    d = json.loads((B.HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); t = time.time(); told = t - 15; good = 0
+    d = json.loads((B.HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); t = time.time(); told = t - 8; good = 0; hand = see.Hand(); why = None
     while time.time() - t < wait:
-        img, skin, ball = world.eye.img.copy(), world.eye.skin, world.eye.out[2]; c = see.outline(img)
-        why = "Hands and ball away for a moment." if skin >= B.SKIN or ball else "Too much light on the paddle. Please switch off the extra lamps." if c is None else None
+        img, ball = world.eye.img.copy(), world.eye.out[2]; skin = hand(time.time(), img); c = see.outline(img)
+        if skin is None:                                             # 2.5 s to learn what in the room only looks like a hand
+            time.sleep(.2); continue
+        why = "Hands and ball away for a moment." if skin >= 700 or ball else "Too much light on the paddle. Please switch off the extra lamps." if c is None else None
         if why is None:
             x, off = min((sh.fit(c, p) for p in (d["pose"], (17, -1, 3.8, -1.6, 14.3, -6), (21, -2, 3.8, -2.1, 13.1, -8))), key=lambda r: r[1]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
             if good >= 3:                                        # three looks in a row: a lamp may just be going out
@@ -124,7 +126,7 @@ def glance(world, wait=180):
         if time.time() - told > 20:
             world.speak(why); print(why); told = time.time()
         time.sleep(.2)
-    raise B.Stop("the empty paddle was not seen clearly")
+    raise B.Stop(f"the empty paddle was not seen clearly. Last reason: {why}")
 
 
 def main():

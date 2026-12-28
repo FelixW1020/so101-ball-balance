@@ -286,7 +286,7 @@ def main(a):
         signal.signal(sig, signal.default_int_handler)
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = firm = False; out = []; play.notes = np.zeros(0)
     try:
-        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
+        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = see.above(pad); world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
         if ("--stiff" in a or way) and step != "stiff":           # the new ways are made for 64
             firm = True; k = float(np.clip(opt("--stiff", 64 if way else 32), 32, 64)); WM.FLEX |= dict(lag=WM.FLEX["lag"] * 32 / k, rub=WM.FLEX["rub"] * 32 / k)
             if not stiffen(world.arm.bus, k):

@@ -399,6 +399,14 @@ What had to be found out on the way:
 
 **None of this has been on the arm.** The simulation repeats what yesterday's program did there (never 10); that is the only reason to believe it for the new one.
 
+## 28 Dec 2026, 11:37: the first test of the new way did not begin
+
+`air --way beat` unfolded the arm, then said "hands and ball away" for three minutes and gave up. Nobody's hand was there. More light was on in the room than at night: wooden bowls, a carton and a blanket behind the table
+made 2,700 skin-coloured pixels, the limit was 2,300.
+- Now whatever keeps its place for 2.5 s is furniture (`see.Hand`): 56 pixels at most in the same film, real hands still make thousands. The start takes 6 s on that film.
+- The same light made the wooden door look like a ball in 40 of 460 pictures. Now a ball only counts over the paddle or close beside it (`see.above`): 0 of 460; of 567 balls of last night, pasted into this morning's room, 564 are found.
+- Lesson: every threshold on colour was found at night. A round's film at another time of day is worth looking at before the arm is asked again.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

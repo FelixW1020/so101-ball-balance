@@ -81,12 +81,21 @@ def rubber(img):
     return m if cv2.countNonZero(m) > 3000 else None
 
 
+def above(pad, side=11.0, along=12.0):
+    """-> rule: is a ball seen there over the paddle, at any height, or at least near it (cm from its middle)?"""
+
+    def rule(u, v, r):
+        P = np.array([u - W / 2, v - H / 2, pad.f]) * BALL / r - pad.o; return abs(P @ pad.left) < side and abs(P @ pad.fwd) < along
+    return rule
+
+
 def find(img, colour="orange", near=None, dark=False, box=None, air=False):
     """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
     On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not.
-    air: it may also fly. Then it has to be orange all over instead, and as big as a ball over the paddle looks (20 to 60 px)."""
+    air: it may also fly. Then it has to be orange all over instead, and as big as a ball over the paddle looks (20 to 60 px).
+    air may also be a rule (u, v, radius) -> does it count, such as `above(paddle)`: a wooden door is as orange as the ball when the room is lit."""
     if box:                                                              # only where a ball on the paddle can be: three times as fast
-        o = find(img[box[1]:box[3], box[0]:box[2]], colour, near and (near[0] - box[0], near[1] - box[1], near[2]), dark, None, air)
+        o = find(img[box[1]:box[3], box[0]:box[2]], colour, near and (near[0] - box[0], near[1] - box[1], near[2]), dark, None, (lambda u, v, r: air(u + box[0], v + box[1], r)) if callable(air) else air)
         return o and (o[0] + box[0], o[1] + box[1], o[2])
     H, W = img.shape[:2]; m = mask(img, colour, dark); red = rubber(img); best = None
     low = np.flatnonzero((red > 0).sum(1) > 60).max(initial=0) if red is not None else H          # the row where the rubber ends, towards the hand
@@ -104,7 +113,7 @@ def find(img, colour="orange", near=None, dark=False, box=None, air=False):
                 continue
         if air:
             d = np.zeros((H, W), np.uint8); cv2.circle(d, (int(round(o[0])), int(round(o[1]))), int(.8 * o[2]), 255, -1); b, g_, r_, _ = cv2.mean(img, d)
-            if not 20 < o[2] < 60 or r_ - b < 60 or o[1] > low - .3 * o[2]:
+            if not 20 < o[2] < 60 or r_ - b < 60 or o[1] > low - .3 * o[2] or callable(air) and not air(*o):
                 continue
         elif red is not None:
             edge = np.zeros((H, W), np.uint8); cv2.circle(edge, (int(round(o[0])), int(round(o[1]))), int(o[2] + 6), 255, 7)
@@ -199,9 +208,29 @@ def outline(img):
     return c[:, 0].astype(float) if c is not None and cv2.contourArea(c) > 5000 else None
 
 
+def skinny(img):
+    """Where the upper part of the picture has the colour of skin"""
+    h = cv2.cvtColor(img[:115], cv2.COLOR_BGR2HSV); return cv2.inRange(h, np.array((0, 45, 140)), np.array((12, 190, 255))) | cv2.inRange(h, np.array((165, 45, 140)), np.array((179, 190, 255)))
+
+
 def hand(img):
     """How many pixels of the upper part of the picture look like skin (nobody there: under 1600; a hand on the ball: 5000 and more)."""
-    h = cv2.cvtColor(img[:115], cv2.COLOR_BGR2HSV); return cv2.countNonZero(cv2.inRange(h, np.array((0, 45, 140)), np.array((12, 190, 255))) | cv2.inRange(h, np.array((165, 45, 140)), np.array((179, 190, 255))))
+    return cv2.countNonZero(skinny(img))
+
+
+class Hand:
+    """The same while the camera holds still: what has kept its place for 2.5 s is furniture (28 Dec 2026: with more light in the room the wooden
+    bowls and a carton behind the table made 2700 pixels, and the arm waited three minutes for a hand to go away)"""
+
+    def __init__(self):
+        self.old = []
+
+    def __call__(self, t, img):
+        """-> pixels of skin that is not furniture, or None as long as that is not known"""
+        m = skinny(img); self.old = [(s, o) for s, o in self.old if s > t - 2.9] + [(t, m)]
+        if t - self.old[0][0] < 2.5:
+            return None
+        fixed = (np.mean([o > 0 for _, o in self.old], 0) > .4).astype(np.uint8); return cv2.countNonZero(cv2.morphologyEx(cv2.bitwise_and(m, m, mask=1 - cv2.dilate(fixed, np.ones((9, 9), np.uint8))), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
 
 
 class Shape:

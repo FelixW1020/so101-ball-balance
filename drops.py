@@ -133,7 +133,7 @@ def main(a):
     if len(heard) < 8000 or heard.std() < 1:
         sys.exit(f"no sound from {MIC!r}: allow the microphone for this terminal in System Settings, Privacy. The arm has not moved. {r.stderr[:200] if r else ''}")
     try:
-        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
+        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = see.above(pad); world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
         b = Balancer(replace(sim.load(), **F.CALM, max_lean=99.0, max_tilt=F.STEEP), lean=np.array(lean)); t0 = world.now()
         mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{MIC}", "-t", str(seconds + 6), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); told = False
 
