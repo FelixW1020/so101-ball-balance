@@ -29,6 +29,8 @@ CASES.update(film=CASES["now"] | dict(hand="film"))
 CASES.update({f"now{a}": CASES["now"] | dict(drop=(a, b)) for a, b in ((10, 14), (15, 20), (17, 23))})
 CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
 CASES.update({f"{n}_film": CASES[n] | dict(hand="film") for n in ("now", "now10", "now17", "nowdull", "nowkick", "nowwild")})
+# the round of 28 Dec 2026, 12:03 (26 bounces) put through the program again: every picture was twice as far from what was expected as in `film`
+CASES.update(real=CASES["film"] | dict(size=.08, px=2.8, kick=2 * CASES["film"].get("kick", .4), e=(.70, .80), e_sc=.06))
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
 

@@ -440,6 +440,14 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - Still open: lengthwise the forecast is 1 to 2 cm off, last night .7. Balls 1 to 3 were lost that way.
 - **Wrong turns.** A "jump" of 5 cm lengthwise at every hit came from my own stretching of short hops; measured directly there is none. And two tables of the replay were void: a value was halved again with every job.
 
+## 28 Dec 2026, 12:40: tuned to the noise of the real round
+
+- The replay against the simulation: in reality every picture was about twice as far from the forecast (lengthwise 1.05 cm against .50, sideways .19 against .07, height .54 against .36). New case `real` in `try_bounce.py`: size noise 8 %, 2.8 px, twice the kick, bounciness .70 to .80. It gives .97, .21 and .43.
+- In that case only about 60 % make 10 in a row (the round itself: 4 of 6 by the program's count). **The 88 % above were too kind.**
+- Trusting single pictures less looked good there (60 -> 67 %), but on the recorded round the forecast got worse (height .54 -> .66 cm). Dropped.
+- Settings tuned for six minutes in that case: 59.2 -> 62.7 % on 1,200 new balls (+3.4, give or take 1.7), in the kinder case 84 -> 81 %. Taken over.
+- What would help most is a better reading of the ball's size: without that noise the lengthwise error falls to a quarter in the simulation.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
