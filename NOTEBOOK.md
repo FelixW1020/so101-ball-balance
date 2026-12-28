@@ -350,6 +350,31 @@ Worked out from the films and logs of the evening; the arm was folded.
 - Four of six balls ended because the bounces got too low (under 1 cm), two left over the edge. At 23:18 it was five of eight and three. So **the bounces dying is the more frequent end**, not the ball running away.
 - Bounciness in play .55 to .58 (23:18: .55 to .67).
 
+## 28 Dec 2026, night: worked on in the simulation, the arm did not move
+
+**What others found (searched the web first).** The same project on the same arm exists: [heyskylark/so-101-ping-pong](https://github.com/heyskylark/so-101-ping-pong) gets 2 to 3 bounces a drop, best 10, and its hops die out, too.
+Full-arm strokes wore out its elbow and shoulder gears in a day, so ours stay in the wrist. [LiteArm](https://github.com/YuyueZhou711/robotic-pingpong-juggling) does 1,908 hits with a stronger arm.
+Two points were useful here: the paddle should already be slowing down when the ball lands, and a simulation only fits once the bounciness is drawn anew at every hit.
+
+**The sway is a play with two sides.** Fitted to the wrist camera's film of three rounds: pushed up, the hand follows stiffly (569 deg/s2 per deg). Pulled down quicker than it sinks by itself it is almost loose (about 1000 deg/s2 at most).
+Match with the film .96 to .97 on halves not used for the fit; the encoders alone .49 to .63. `wrist_model.OneSided`, `rhythm.c`.
+- So yesterday's plan could not work: every stroke began from rest within .2 s, and this hand needs about .25 s of run-up.
+
+**The new way (`rhythm.c`, `rhythm.py`).** The paddle swings all the time, 3.7 times a second, and the ball lands in step with it. Every tick the next three hits are planned together for five possible hands.
+What had to be found out on the way:
+- The planner first borrowed from the future: each stroke left the wrist so far ahead of the hand that the next one failed. It now also has a goal for that stretch. 10 in a row went from 35-40 to 60 % in the quick simulation.
+- The motor plans its own way to each goal and brakes towards it. Goals are now tried on a model of the motor; with the plain sum the hand chattered.
+- Bounciness decides a lot: .73 to .78 gives 90 %, .60 to .66 gives 11 % (quick simulation, falling with speed). The clean drops say .64 to .71 and hardly any fall with speed.
+
+**Is the simulation right this time?**
+- Yesterday's program on it: 4.5 hits on average, never 10. On the arm: 5.6 over 14 balls, never 10. The learned bounciness agrees, too.
+- The real ball rounds were played through the new estimator: at the first picture after a hit it is .13 to .44 cm off (simulated .17). With the hand taken from the encoders alone it was worse.
+- That comparison showed three things I had made too easy: his drops (6 cm/s sideways, 2 cm too near the arm on average), the ball's size in the picture (4 % noise, not 1.5) and the paddle's place (.2 cm, .7 deg). All three are in the standard case now. They cost 20 points.
+- Does the play lift the paddle more than the wrist does? No: .92 to 1.01 times as much per degree, from the slow-motion film.
+
+**Wrong turns.** (1) A second pretend arm failed with every new way; its hidden play was switched off by an empty list, so the program compensated for something that was not there. That also shows what happens if the hand changes: it must be known to about 30 %.
+(2) I replayed the rounds with the paddle's place of another evening and saw errors of half a centimetre that were not there. (3) A wait loop waited for itself for ten minutes.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
