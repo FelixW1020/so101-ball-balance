@@ -74,6 +74,22 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 - **Rest with the paddle in** (`rig.py rest`): the elbow had reached 51 C from holding level. The old way of unfolding would have brought the paddle's far end to 5 cm above the table (worked out on paper, not run);
   now the arm stands up first, as it came down.
 
+## 27 Dec 2026, evening: `feel.py` on the real arm
+
+- **Too much light.** A white lamp at the tripod burnt the red out to white (saturation 6 instead of 130); the paddle's edge was then taken for a ball. The script now says so, waits, and sees no ball while it sees no red.
+- **First round, 3 minutes, about 35 balls put on: it did not hold one.** One stayed 0.6 s. Felix saw it at once: "it's not level". The ball rolled to the arm's left every time.
+  Two faults, both mine: the lean came from one photo that hung on a single roll of the night before and was about 4 deg wrong to the left; and the arm only braked while a hand was in the picture (64 % of the pictures with a ball), so it
+  started to steer when the ball was gone. My tests had the hand gone after 0.4 s and the lean at most 2 deg wrong.
+- **From the 14 clean rolls at the end:** the paddle leans +4.4 deg forward and 3.3 to 4.7 deg to the arm's left against the fingers. Now: steering from the first picture on, learning from every roll. Pretend arm with
+  the hand lingering 1 s and the lean 4.5 deg wrong: the old version dropped 24 balls in 4 runs of 16 s, the new one none.
+- **The paddle drooped about 2.5 deg more during the round** (photos before and after). It needs a brace.
+- **Depth camera** (Felix's idea). The Astra on the tripod also measures distance; Orbbec's own driver does not support it on a Mac, `depth.py` speaks to it directly. Paddle against table: 7.9 deg forward, 4.4 deg left, the same to 0.2 deg from
+  6 pictures to the next. Sideways that fits the rolls. Forward it says about 5 deg more than the rolls do; the film from the tripod sides with the rolls. Not explained: the camera looks 51 deg off straight down, or the table is not level.
+  Not used for steering until that is known.
+
+![Where the ball went: over the arm's left edge](docs/falls_1227.png)
+![The depth picture](docs/depth_1227.png)
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

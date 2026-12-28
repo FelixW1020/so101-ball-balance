@@ -87,7 +87,7 @@ class Balancer:
         """Where the ball will be when a tilt asked for now takes effect."""
         x, v, at, row = self.x, self.v, self.at.copy(), np.arange(self.n)
         now = self.past[row, self.k % HISTORY]
-        end = self.k + self.lead
+        end = np.where(self.k - self.late - self.seen > 30, at, self.k + self.lead)      # no ball for 0.3 s: `tick` goes level anyway, and the way from the last picture only gets longer
         while (on := at < end).any():
             later = (at - self.k)[:, None] * TICK
             tilt = np.where(later <= 0, self.past[row, np.minimum(at, self.k) % HISTORY],

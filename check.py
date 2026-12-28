@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 again faults bus; do $PY check.py $p & done; wait      # thirteen independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 again faults bus; do $PY check.py $p & done; wait      # fourteen independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -99,7 +99,7 @@ def finger2():
     mine(2.0, 1.0); mine(2.0, 2.0)
 
 
-def play(seeds, wrong, soft=1.0, seconds=40):
+def play(seeds, wrong, soft=1.0, seconds=40, lingers=.4):
     """feel.py: the ball is put on by hand, and again 2 s after every fall. wrong: deg by which the first guess of the lean is off, each way"""
     import feel as F
     share, longest, falls = [], [], 0
@@ -110,10 +110,10 @@ def play(seeds, wrong, soft=1.0, seconds=40):
             if w.x is None and w.hand is None and w.t > state["off"] + 2:
                 at = r.uniform(-2, 2, 2); w.hand = lambda t: at; state["on"] = w.t + 1
             if w.hand and w.t > state["on"]:
-                w.hand = None; w.near = w.t + .4
+                w.hand = None; w.near = w.t + lingers
             had = w.x is not None; put(dt); state["off"] = w.t if had and w.x is None else state["off"]
         w.step = step; stays = F.feel(w, w.pad, np.array(MINE["lean"]) + r.choice([-wrong, wrong], 2), seconds, soft, say=quiet); share.append(sum(stays) / seconds); longest.append(max(stays, default=0)); falls += max(0, len(stays) - 1)
-    must(f"by feel, lean guessed {wrong} deg wrong, soft {soft}", min(longest) > 25, f"longest stays {np.round(longest, 0)} of {seconds} s, {falls} falls")
+    must(f"by feel, lean guessed {wrong} deg wrong, soft {soft}", min(longest) > .6 * seconds, f"longest stays {np.round(longest, 0)} of {seconds} s, {falls} falls")
 
 
 def feel1():
@@ -122,6 +122,11 @@ def feel1():
 
 def feel2():
     play((3,), 1.0, .7); play((4,), 1.0, 1.3)
+
+
+def feel3():
+    """as it was on 27 Dec 2026: the hand stays in the picture for a second, the lean is guessed 4.5 deg wrong. The first feel.py dropped every ball"""
+    play((5, 6), 3.2, seconds=20, lingers=1.0)
 
 
 def again():
@@ -238,6 +243,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))
