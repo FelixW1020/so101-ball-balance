@@ -238,11 +238,18 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - The simulation is still kinder than the arm (31 % against none of eight). Next: fit the forward/back joint to all of tonight's logs, check it on a round it has not seen, and only then change the controller. Worth a look too: lifting the paddle with the shoulder or elbow, which need not tilt it, and a stiffer wrist setting.
 - Mended: a round stopped by hand lost its list of balls.
 
-## 27 Dec 2026, 22:30: when did the balls of that round really land?
+## 27 Dec 2026, 22:10: when did the balls of that round really land?
 
 - The times above are the program's own predictions, so they were checked against the pictures: a free flight fitted to each hop of the first six balls (4 to 5 pictures a hop, 0.04 to 0.46 cm off). The second landing was 0 to 15 ms later than the program thought: its clock is good. The paddle was fastest 36 to 75 ms after the true landing for five balls, 145 ms for the sixth.
 - A wrong turn: read off the film by eye the landings looked 20 to 60 ms later. One picture is 33 ms, that is too coarse.
 - New: the hops are short, 150 to 190 ms (up at 72 to 87 cm/s, 2.7 to 3.9 cm high), and the ball wanders: at the second landing it was 2 to 4 cm nearer to the arm than the middle for five of six balls. A stroke on time would not be enough, the first hop has to go straighter too.
+
+## 27 Dec 2026, 22:25: can shoulder and elbow lift the paddle? (worked out, not measured)
+
+- Level, straight up: no. Two joints have to turn against each other, 4.3 to 5.6 deg per cm. At 20 to 25 cm/s that asks 1.2 to 1.4 times what the elbow's motor can give at most; about 12 to 16 cm/s is the limit.
+- The elbow alone, with the paddle tilting a little: perhaps. It turns 35 cm behind the paddle's middle, so 1.6 deg of tilt per cm in place of the wrist's 2.6, at about 0.8 of the motor's strength.
+- In a side-view simulation (400 drops a case) wrist only keeps 72 % going when the motors are 25 ms later than believed and 37 % at 35 ms; the elbow with the wrist steering 97 and 74 %. If the elbow is 1.5 times slower than the wrist it is worse than today: 50 %. The order counts, not the numbers: the same simulation gives today's way 94 to 99 % without surprises, and the arm did none of eight.
+- `lift.py`: a test without a ball, two slow lifts and nine strokes, never more than 3 cm from level. All its checks on a pretend arm pass; not run on the arm. It has to show how late the elbow really is.
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
