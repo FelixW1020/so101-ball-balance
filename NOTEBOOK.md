@@ -343,6 +343,13 @@ Worked out from the films and logs of the evening; the arm was folded.
 - Open: whether the 40 % come from the elbow, the forearm itself or lower down. The elbow was outside the picture.
 - Wrong turn: turning angles of small patches alone were too shaky (the forearm's two patches said .19 and .34).
 
+## 28 Dec 2026, 00:43: another ball round, no better
+
+- `go --stiff 64`, stopped by Felix after about half a minute (the stop worked: arm held, stiffness back at 32). Six balls: **8, 3, 5, 5, 4, 2 hits, mean 4.5** (23:18, same settings: mean 6.4 over eight balls). Too few balls to call it worse.
+- `sway.py` on this round: 84 % sway, 3.1 swings a second; the 23:18 round gave 88 % and 3.0. The arm sways as before. Not known whether the screws of the wrist motor's holder and the elbow had been tightened by then.
+- Four of six balls ended because the bounces got too low (under 1 cm), two left over the edge. At 23:18 it was five of eight and three. So **the bounces dying is the more frequent end**, not the ball running away.
+- Bounciness in play .55 to .58 (23:18: .55 to .67).
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
