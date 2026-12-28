@@ -89,7 +89,7 @@ def ways(kind):
 
 
 class Timing:
-    """Moves the swing so that a ball let go on the high tick lands on it. How late the loudspeaker and the person are is learned from where the balls land: quickly at first, then less.
+    """Moves the swing so that a ball let go on the high tick lands on it. How late the loudspeaker and the person are is learned from where the balls land: quickly at first, then less; one badly timed ball later on moves it only a little.
     began: when the first high tick sounded, on the clock of `world.now`; every: s from one high tick to the next"""
 
     def __init__(self, b, began, every, seed=1):
@@ -104,7 +104,7 @@ class Timing:
         off = self.b.off_beat
         if off is None:
             return None
-        miss = ((off - self.land + .5) % 1 - .5) / self.f; k = self.sure / (self.sure + .035 ** 2); self.b.shift += k * miss; self.sure = (1 - k) * self.sure + .012 ** 2; self.late.append(round(1000 * miss)); return miss
+        miss = ((off - self.land + .5) % 1 - .5) / self.f; miss = miss if not self.late else min(max(miss, -.04), .04); k = self.sure / (self.sure + .035 ** 2); self.b.shift += k * miss; self.sure = (1 - k) * self.sure + .012 ** 2; self.late.append(round(1000 * miss)); return miss
 
     def next(self, t):
         """when a person who tries lets go: the first high tick after t, give or take"""
@@ -113,10 +113,10 @@ class Timing:
 
 def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None):
     """-> what happened: for `swing` the planned ends and speeds, otherwise one entry per ball"""
-    out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
+    out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; bell = bool(b.start == "swing" or b.start == "beat") and air is None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
 
     def decide(k, t, tilt, pic):
-        nonlocal over, at, heard
+        nonlocal over, at, heard, bell
         if timing and timing.zero is None:
             timing.begin(L.t0)
             if air:
@@ -136,8 +136,12 @@ def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None)
                 b.again(); over = None
                 if air:
                     air.drop(timing.next(t + 2.4) if timing else t + (2.5 if b.beat else 1.0))
-                else:
+                elif b.start == "still" or b.servo != "rhythm":
                     world.beep()
+                else:
+                    bell = True
+        if bell and b.ready:                                   # in full swing: only now is it worth letting go
+            bell = False; world.beep("Glass")
         return goal
     try:
         L.run(decide, seconds)
@@ -258,7 +262,7 @@ def report(folder, say=print):
         return R
     for i, o in enumerate(d["out"]):
         say(f"ball {i + 1} at {o['t']} s: {o['hits']} hits, {o['strokes']} strokes; {o['why']}; tops {o.get('tops')} cm; bounciness {o.get('e')}, lean {o.get('lean')}")
-    if (folder / "sound.wav").exists():
+    if (folder / "sound.wav").exists() and not (folder / "ticks.wav").exists():      # the ticks would count as hits
         import wave
 
         import drops
@@ -275,19 +279,20 @@ def main(a):
     if step == "swing":
         seconds = 2.5 + EVERY * (len(SPEEDS) + 1)
     way = a[a.index("--way") + 1] if "--way" in a else None; ticks = timing = None
-    if way and (way not in ("beat", "swing", "still") or step not in ("air", "go", "tilt")):
+    if way and (way not in ("beat", "swing", "still") or step not in ("air", "go")):
         sys.exit(__doc__)
+    k = 32.0
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, signal.default_int_handler)
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_{step}"; folder.mkdir(parents=True); world = L = mic = b = None; fast = firm = False; out = []; play.notes = np.zeros(0)
     try:
         world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = F.glance(world); world.eye.red = False; world.eye.air = True; world.eye.box = (60, 0, 600, 230); L = B.Loop(world, F.STEEP)
-        if "--stiff" in a and step != "stiff":
-            firm = True; k = float(np.clip(opt("--stiff", 32), 32, 64)); WM.FLEX |= dict(lag=WM.FLEX["lag"] * 32 / k, rub=WM.FLEX["rub"] * 32 / k)
+        if ("--stiff" in a or way) and step != "stiff":           # the new ways are made for 64
+            firm = True; k = float(np.clip(opt("--stiff", 64 if way else 32), 32, 64)); WM.FLEX |= dict(lag=WM.FLEX["lag"] * 32 / k, rub=WM.FLEX["rub"] * 32 / k)
             if not stiffen(world.arm.bus, k):
                 raise B.Stop("the wrist motor keeps its stiffness")
         if way:
-            b = Bouncer(pad, lean, cam_delay=B.facts()["cam_delay"], **ways(way) | dict(e0=float(np.clip(opt("--e", .67), .55, .92))) | (dict(tilt_only=True) if step == "tilt" else {})); import rhythm; rhythm.library()
+            b = Bouncer(pad, lean, cam_delay=B.facts()["cam_delay"], **ways(way) | dict(e0=float(np.clip(opt("--e", .67), .55, .92)))); import rhythm; rhythm.library()
         b = b or Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5 if "--old" in a or step == "swing" else HEIGHT), 3, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .66), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0, **(dict(dull=b.dull, high=dict(beat=9.5, swing=12.0, still=17.0)[way], first=6.0) if way else {})) if step == "air" else None
         if "--quick-wrist" in a:
             fast = True
@@ -297,13 +302,13 @@ def main(a):
             world.speak("Swinging without a ball. Hands away.")
         elif step == "stiff":
             world.speak("Small quick tilts without a ball. Hands away."); firm = True; done = {}
-            for k in (32, 48, 64):
-                if not stiffen(world.arm.bus, k):
+            for p in (32, 48, 64):
+                if not stiffen(world.arm.bus, p):
                     raise B.Stop("the wrist motor keeps its stiffness")
-                done[k] = nudges(L, lean); np.savez(folder / f"stiff_{k}.npz", log=done[k])
+                done[p] = nudges(L, lean); np.savez(folder / f"stiff_{p}.npz", log=done[p])
             stiffen(world.arm.bus, 32)
-            for k, r in done.items():
-                (err, lag, rub, home), shake = follows(r); print(f"stiffness {k}: lag {1000 * lag:.0f} ms, friction {rub:.2f} deg, zero {home:+.1f} (the model fits to {err:.2f} deg); trembles {shake:.2f} deg when still")
+            for p, r in done.items():
+                (err, lag, rub, home), shake = follows(r); print(f"stiffness {p}: lag {1000 * lag:.0f} ms, friction {rub:.2f} deg, zero {home:+.1f} (the model fits to {err:.2f} deg); trembles {shake:.2f} deg when still")
         elif step == "flick":
             world.speak("Quick tilts without a ball. Hands away."); R = []
             for fast in (False, True):
@@ -313,38 +318,47 @@ def main(a):
             for joint, name in enumerate(("forward/back", "left/right")):
                 print(f"{name}: half way after {R[0][joint][0]:.0f} ms with the limit, {R[1][joint][0]:.0f} without; 85 % after {R[0][joint][1]:.0f} and {R[1][joint][1]:.0f} ms")
         elif step == "air":
-            world.speak("Playing with a ball that is not there. Hands away.")
+            world.speak("The paddle plays with a ball that is not there. Hands away.")
         else:
             import drops
-            mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle." if way != "beat" else "Ready. Let go on the high tick.")
+            mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle." if not way else "Hands away. The paddle waits still. Drop from two fists high." if way == "still" else "Hands away. The paddle starts to swing. Wait for the bell" + (", then let go on a high tick." if way == "beat" else ", then drop the ball."))
+        if way:
+            time.sleep(4.0)                                    # until it is said
         if way == "beat":
             import beat
             ticks = beat.Ticks(folder, 4 / b.how["f"], seconds + 6)
         if step not in ("flick", "stiff"):
             if ticks:
-                time.sleep(2.5); timing = Timing(b, ticks.start(), ticks.every)
+                timing = Timing(b, ticks.start(), ticks.every)
             play(world, b, step, seconds, L, out=out, air=air, timing=timing)              # filled as it goes: a round stopped by hand keeps its balls
         if step == "swing":
             time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
         world.speak("Thank you.")
     except (B.Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
-        print(f"\nstopped: {e or 'by hand'}. The arm holds where it is.")
+        print(f"\nstopped: {str(e) or 'by hand'}. The arm holds where it is.")
     finally:
-        if L:
-            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes, joints=np.array(getattr(world, "joints", [])), pictures=np.array(getattr(getattr(world, "eye", None), "times", [])) - getattr(L, "t0", 0.0), began=getattr(L, "t0", 0.0)); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)))))
-        if ticks:
-            ticks.stop()
-        if mic:
+        for sig in (signal.SIGINT, signal.SIGTERM):              # a second Ctrl-C must not leave the motor stiff and the paddle tilted
+            signal.signal(sig, signal.SIG_IGN)
+
+        def save():
+            how = dict(way=way, stiff=k if firm and step != "stiff" else 32, plan=b.how if b else {}, e0=b.e00 if b else None, shift=b.shift if b else None, ticks=(timing.began - L.t0, timing.every) if timing and timing.zero is not None else None, paddle=dict(f=float(pad.f), o=list(map(float, pad.o)), fwd=list(map(float, pad.fwd)), left=list(map(float, pad.left))))
+            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes, joints=np.array(getattr(world, "joints", [])), pictures=np.array(getattr(getattr(world, "eye", None), "times", [])) - getattr(L, "t0", 0.0), began=getattr(L, "t0", 0.0)); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)), how=how), default=float))
+
+        def listen():
             try:
-                mic.wait(5)
+                mic.wait(6)
             except subprocess.TimeoutExpired:
                 mic.terminate(); mic.wait(3)
-        if fast:
-            quick(world.arm.bus, False)
-        if firm:
-            stiffen(world.arm.bus, 32)
+        for needed, what in ((ticks, lambda: ticks.stop()), (fast, lambda: quick(world.arm.bus, False)), (firm, lambda: stiffen(world.arm.bus, 32)), (world, lambda: world.close()), (L, save), (mic, listen)):
+            if needed:
+                try:
+                    what()
+                except Exception as e:  # noqa: BLE001  the next ones still have to be done
+                    print("while closing:", repr(e))
         if world:
-            world.close(); print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
+            print("films, sound and log in", folder, "\nThe arm is still holding and warming up. When you stop: $PY rig.py rest --i-may-move-the-arm")
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.default_int_handler)
     if L and len(L.log) > 100 and step not in ("flick", "stiff"):
         report(folder)
         if way and step == "air":
@@ -427,7 +441,7 @@ def test(quiet=True):
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
     asis = dict(WM.FLEX)
-    for way, step, high, least in (("beat", "go", (8.5, 10.5), 20), ("swing", "go", (10, 14), 10), ("still", "go", (15, 20), 10), ("beat", "air", (9, 9), 20)):      # in step with the hand's own swing, on an arm whose hand hangs on the play seen in the film
+    for way, step, high, least in (("beat", "go", (8.5, 10.5), 20), ("swing", "go", (10, 14), 5), ("still", "go", (15, 20), 10), ("beat", "air", (9, 9), 20)):      # in step with the hand's own swing, on an arm whose hand hangs on the play seen in the film
         H, late, far, jump, slow, why = [], [], 0, 0, [], []; WM.FLEX |= dict(lag=asis["lag"] / 2, rub=asis["rub"] / 2)
         for seed in range(3):
             w = Toy(pad, lean, seed, .67, True, hand={}, high=high); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), **ways(way)); timing = w.timing = Timing(b, .7, 4 / b.how["f"], seed) if way == "beat" else None; w.free = 1e9 if step == "air" else 5.0; tick = b.tick

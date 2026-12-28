@@ -69,10 +69,10 @@ def check(run, keep=False, say=print):
     alone = float(np.corrcoef(seen(d, d["q"])[ok], d["y"][ok])[0, 1]); m, e, s = judge(d, now, ok); say(f"the hand as believed: match with the film {m:.3f} (encoders alone {alone:.3f}), left over {e:.2f} deg a picture; the film shows {s:.0%} of the believed movement")
     A, B = fit(d, ok & half), fit(d, ok & ~half); a, b = judge(d, A, ok & ~half), judge(d, B, ok & half); new = fit(d, ok); say(f"a hand fitted to one half of the round, judged on the other: match {a[0]:.3f} and {b[0]:.3f}, left over {a[1]:.2f} and {b[1]:.2f}, movement {a[2]:.0%} and {b[2]:.0%}"); better = (a[1] + b[1]) / 2 < .95 * e
     say(f"  fitted: {new}\n  believed: { {k: (rhythm.HAND | now)[k] for k in KEYS} }"); say("THE HAND MOVES AS BELIEVED." if m > .93 and .9 < s < 1.1 else "The fitted hand does." if min(a[0], b[0]) > .93 else "THE MODEL DOES NOT FIT THIS ROUND: do not trust the simulation.")
-    if keep and better and min(a[0], b[0]) > .9:
+    if keep and better and m < .93 and min(a[0], b[0]) > .9 and all(.88 < v < 1.12 for v in (a[2], b[2])):
         FILE.write_text(json.dumps(new | dict(run=Path(run).name)) + "\n"); say("the fitted hand is clearly better: written to hand.json, used from now on")
     elif keep:
-        say("nothing changed: the fitted hand is not clearly better")
+        say("nothing changed: " + ("the believed hand fits well enough" if m >= .93 else "no fitted hand is clearly better and right in size"))
     return dict(match=m, left=e, size=s, new=new, better=better)
 
 

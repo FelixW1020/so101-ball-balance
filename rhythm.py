@@ -84,7 +84,7 @@ class Rhythm:
         self.a = Aim(kp, kv, aim, most, hop, wmin, wmax, wT, gv, int(nmax), .67, dull, reach, dome, 0.0, 0.0); self.lib.begin(C.byref(p), float(q)); self.T0 = 0.0
 
     def seen(self, q, dt):
-        self.lib.seen(C.byref(self.p), float(q), float(dt))
+        self.lib.seen(C.byref(self.p), float(q), min(float(dt), .3))      # after a long gap: as if it had been .3 s
 
     @property
     def angle(self):
@@ -95,7 +95,10 @@ class Rhythm:
         return self.p.X[0].v
 
     def _plan(self, hits, level, dt):
-        n = len(hits); A = d * HITS; return float(self.lib.plan(C.byref(self.p), n, A(*[h[0] for h in hits]), A(*[h[1] for h in hits]), A(*[h[2] for h in hits]), float(level), float(dt)))
+        n = len(hits); A = d * HITS
+        if not (math.isfinite(self.p.rq) and math.isfinite(self.p.M.q) and math.isfinite(self.p.X[0].p)):
+            raise ValueError("the planner has lost its way")
+        return float(self.lib.plan(C.byref(self.p), n, A(*[h[0] for h in hits]), A(*[h[1] for h in hits]), A(*[h[2] for h in hits]), float(level), float(dt)))
 
     def still(self, level, dt):
         return self._plan([], level, dt)
@@ -118,6 +121,6 @@ class Rhythm:
         """after every hit: what keeps drawing the ball to one side is learned (deg)"""
         self.a.gx += self.ki * (x - self.aim_); self.a.gy += self.ki * y; self.a.gx, self.a.gy = min(max(self.a.gx, -2.0), 2.0), min(max(self.a.gy, -2.0), 2.0)
 
-    def again(self):
-        """another ball: half of it is kept"""
-        self.a.gx *= .5; self.a.gy *= .5
+    def again(self, keep=.75):
+        """another ball: most of it is kept"""
+        self.a.gx *= keep; self.a.gy *= keep

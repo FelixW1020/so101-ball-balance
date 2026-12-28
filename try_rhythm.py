@@ -24,7 +24,7 @@ def ball(a):
     seed, case, kind, sd, plan, more = a
     if isinstance(case, tuple):                             # an error case, dropped from as high as this way of beginning wants it
         T.CASES["mixed"] = T.CASES[case[0]] | dict(drop=case[1]); case = "mixed"
-    r = T.one(seed, case, 9.0, start=kind, beat=(plan.get("land", 0.0), sd) if kind == "beat" else None, height=plan["hop"], plan=plan, **PLAYED | more); return row(r["tops"]), r["hits"], r["why"].split(":")[0], float(np.mean(r["tops"] or [0])), float(np.quantile(r["ticks"], .99)), r["peak"], max(r["ticks"])
+    r = T.one(seed, case, 9.0, drops=int(more.get("drops", 1)), start=kind, beat=(plan.get("land", 0.0), sd) if kind == "beat" else None, height=plan["hop"], plan=plan, **PLAYED | {k: v for k, v in more.items() if k != "drops"}); return row(r["tops"]), r["hits"], r["why"].split(":")[0], float(np.mean(r["tops"] or [0])), float(np.quantile(r["ticks"], .99)), r["peak"], max(r["ticks"])
 
 
 def many(kind, n=220, case="now", sd=35.0, seed=1, pool=None, plan=None, **more):
@@ -48,14 +48,14 @@ ERRORS = "nowslips nowfits nowcam nowblind nowlost nowdull nowlively nowkick now
 RANGE = dict(A=(.4, 3), f=(2.8, 4.6), land=(-60, 60), kp=(.1, 1.2), kv=(.02, .5), ki=(0, .12), aim=(-1, 4), hop=(6, 12), wmin=(0, 16), wmax=(28, 60), wT=(110, 500), gv=(.4, 1.1), ath=(.2, 3), aw=(3, 60), ae=(.3, 6), et=(-1, 6), avq=(20, 400), vq=(-120, 160), aq=(2, 40), au=(200, 4000), aa=(700, 9000), hpred=(.4, 1.6), freeze=(.012, .04), tv=(0, .04), rest=(0, 1), dw=(.02, .1), df=(.08, .4), soft=(.1, 1))
 
 
-def tune(kind, secs, out, pool, start):
+def tune(kind, secs, out, pool, start, per=20, wide=.05):
     """tries variations of the settings on the full pretend arm, half of the balls under harder conditions than expected, and keeps to the best quarter"""
     import json
     import time
     import try_bounce as T
-    base = COMES[kind]; hard = [(base, 35.0)] * 3 + [("nowdull", 45.0), ("nowkick", 45.0), ("nowwild", 60.0)]; T0 = T.CASES[base]["drop"]; drop = dict(still=("A", "f", "land")).get(kind, ()); keys = [k for k in RANGE if k not in drop]; lo, hi = (np.array([RANGE[k][i] for k in keys]) for i in (0, 1)); g = np.random.default_rng(int(time.time())); m = np.clip((np.array([start[k] for k in keys]) - lo) / (hi - lo), 0, 1); sd = np.full(len(keys), .08); t0 = time.time(); turn = 0
+    base = COMES[kind]; hard = [(base, 35.0)] * 3 + [("nowdull", 45.0), ("nowkick", 45.0), ("nowwild", 60.0)]; T0 = T.CASES[base]["drop"]; drop = dict(still=("A", "f", "land")).get(kind, ()); keys = [k for k in RANGE if k not in drop]; lo, hi = (np.array([RANGE[k][i] for k in keys]) for i in (0, 1)); g = np.random.default_rng(int(time.time())); m = np.clip((np.array([start[k] for k in keys]) - lo) / (hi - lo), 0, 1); sd = np.full(len(keys), wide); t0 = time.time(); turn = 0
     while time.time() - t0 < secs:
-        X = np.clip(m + sd * g.standard_normal((24, len(keys))), 0, 1); X[0] = m; jobs = [(1000 * turn + i, (c, T0), kind, z, start | dict(zip(keys, (lo + x * (hi - lo)).tolist())), {}) for x in X for i, (c, z) in enumerate(hard * 10)]; h = np.array([r[0] for r in pool.map(ball, jobs, chunksize=6)]).reshape(24, -1); F = (h >= 10).mean(1) + .02 * np.minimum(h, 10).mean(1); best = np.argsort(-F)[:6]; m = .7 * X[best].mean(0) + .3 * m; sd = np.maximum(.7 * X[best].std(0) + .3 * sd, .02); turn += 1; open(out, "w").write(json.dumps(start | dict(zip(keys, (lo + m * (hi - lo)).round(4).tolist())))); print(f"  round {turn}: middle {F[0]:.2f}, best {F.max():.2f}, all {F.mean():.2f}", flush=True)
+        X = np.clip(m + sd * g.standard_normal((24, len(keys))), 0, 1); X[0] = m; jobs = [(1000 * turn + i, (c, T0), kind, z, start | dict(zip(keys, (lo + x * (hi - lo)).tolist())), {}) for x in X for i, (c, z) in enumerate(hard * per)]; h = np.array([r[0] for r in pool.map(ball, jobs, chunksize=6)]).reshape(24, -1); F = (h >= 10).mean(1) + .02 * np.minimum(h, 10).mean(1); best = np.argsort(-F)[:6]; m = .7 * X[best].mean(0) + .3 * m; sd = np.maximum(.7 * X[best].std(0) + .3 * sd, .02); turn += 1; open(out, "w").write(json.dumps(start | dict(zip(keys, (lo + m * (hi - lo)).round(4).tolist())))); print(f"  round {turn}: middle {F[0]:.2f}, best {F.max():.2f}, all {F.mean():.2f}", flush=True)
     return json.loads(open(out).read())
 
 

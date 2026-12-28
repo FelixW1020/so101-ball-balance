@@ -21,7 +21,7 @@ SERVO = dict(acc=2232.0, joints=((23.0, .48, .8, -1.1, 1.3, 215.0), (52.0, 1.7, 
 REAL = dict(wrist=True, dead=0.0)       # the wrist as fitted to all rounds of 27 Dec 2026 and checked on four others (wrist_model.py)
 SOFT = NORMAL | dict(e=(.65, .72))        # measured 27 Dec 2026 with the paddle not braced: .67
 CASES = dict(soft=SOFT, soft2=SOFT | dict(give=2.7), braced=SOFT | dict(give=1.7), late=SOFT | dict(give=1.7) | LATE, real=SOFT | dict(give=1.7, drop=(8, 10), e=(.68, .74), dull=.002) | REAL, realhigh=SOFT | dict(give=1.7, drop=(13, 15), e=(.68, .74), dull=.002) | REAL, realtop=SOFT | dict(give=1.7, drop=(18, 20), e=(.68, .74), dull=.002) | REAL, realfree=SOFT | dict(give=1.7, drop=(8, 10)) | REAL | dict(cap=1e5), near=SOFT | dict(give=1.7, drop=(8, 10), at=(-2.5, .5)) | REAL, servo=SOFT | dict(give=1.7) | SERVO, servofree=SOFT | dict(give=1.7) | SERVO | dict(acc=1e6), softworse=WORSE | dict(e=(.62, .75)), normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
-CASES.update(now=SOFT | dict(give=.5, drop=(8, 11), e=(.64, .71), e_sc=.03, dull=(0, .001), hand=True, stiff=2.0, tick=13, wrist=True, dead=0.0, side=6.0, place=((-1.8, 1.5), (-1.0, 1.7)), size=.04, px=.9, pads=(.2, .7), lean_off=1.5))      # the arm as measured on 28 Dec 2026: the hand hangs on a one-sided play, wrist motor at 64, 75 ticks a second, bounciness from sound and film; dropped as Felix dropped 34 balls: 6 cm/s sideways, 2 cm too near the arm on average; pictures as noisy as his rounds showed when they were played through the program again, the paddle's place .2 cm and .7 deg off
+CASES.update(now=SOFT | dict(give=.5, drop=(8, 11), e=(.64, .71), e_sc=.03, dull=(0, .001), hand=True, stiff=2.0, tick=13, wrist=True, dead=0.0, side=6.0, place=((-1.8, 1.5), (-1.0, 1.7)), size=.04, px=.9, pads=(.2, .7), lean_off=1.5))      # the arm as measured on 28 Dec 2026: the hand hangs on a one-sided play, wrist motor at 64, 13 ms a tick (the arm: 10), bounciness from sound and film; dropped as Felix dropped 34 balls: 6 cm/s sideways, 2 cm too near the arm on average; pictures as noisy as his rounds showed when they were played through the program again, the paddle's place .2 cm and .7 deg off
 CASES.update(nowslips=CASES["now"] | dict(hand="slips"), nowfits=CASES["now"] | dict(hand="fits"), nowcam=CASES["now"] | dict(cam=.01), nowblind=CASES["now"] | dict(need=1.0), nowlost=CASES["now"] | dict(lost=.1), nowhigh=CASES["now"] | dict(drop=(13, 16)))
 CASES.update(nowdull=CASES["now"] | dict(e=(.59, .64)), nowlively=CASES["now"] | dict(e=(.71, .77)), now32=CASES["now"] | dict(stiff=1.0), now48=CASES["now"] | dict(stiff=1.5), nowtick=CASES["now"] | dict(tick=18), nowkick=CASES["now"] | dict(kick=.8, e_sc=.05), nowlean=CASES["now"] | dict(lean_err=1.5) if "lean_err" in CASES["now"] else CASES["now"], nowcareful=CASES["now"] | dict(side=3.0, place=((0.0, 1.2), (0.0, 1.2))), nowwild=CASES["now"] | dict(side=11.0, place=((-1.8, 2.2), (-1.0, 2.2))), nowlever=CASES["now"] | dict(lever=.15), nowshort=CASES["now"] | dict(lever=-.15))
 CASES.update({n: CASES["now"] | dict(times=t) for n, t in dict(nowfirm=dict(kn=1.35, kp=1.35), nowloose=dict(kn=.7, kp=.7), nowstrong=dict(F=1.5, k2=1.5), nowweak=dict(F=.7, k2=.7), nowtight=dict(kn=2.0, kp=2.0, F=2.0, k2=2.0), nowcalm=dict(c=3.0)).items()})      # another hand than believed, as after a turn of the screws
@@ -76,7 +76,10 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
     if "at" in c:
         X[:2] = np.array(c["at"]) + g.normal(0, .5, 2)
     def fresh():
-        r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); return np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])])
+        r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); x = np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])]); w = np.zeros(3)
+        if "place" in c:
+            w[:2] = g.normal(0, c["side"], 2); x[:2] = [g.normal(*p) for p in c["place"]] - w[:2] * math.sqrt(2 * x[2] / G)
+        return x, w
     while True:
         i += 1; t = i * dt
         if over is None and t > hand + (secs if drops == 1 else 4.0):
@@ -85,7 +88,10 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
             why = over; over = None
             if drops == 1:
                 break
-            drops -= 1; early.append(hits); X, V, s, hand = fresh(), np.zeros(3), np.zeros(2), t + U(1.0, 1.4); hits, why, tops, near, hitw, wrong, peak, pics = 0, "still going", [], [], [], [], 0.0, []; b.again()
+            drops -= 1; early.append(hits); X, V, s, hand = *fresh(), np.zeros(2), t + 3.0 + U(1.0, 1.4)
+            if "plan" in kw and beat:
+                hand = (round((hand + fall) * f) + (beat[0] + beat[1] * float(g.normal())) / 360) / f - fall
+            begun = hand; hits, why, tops, near, hitw, wrong, peak, pics = 0, "still going", [], [], [], [], 0.0, []; b.again()
         while len(goals) > 1 and goals[1][0] <= t - c["dead"]:
             goals.pop(0)
         u = goals[0][1:] if goals[0][0] <= t - c["dead"] else u
