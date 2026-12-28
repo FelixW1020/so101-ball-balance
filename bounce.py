@@ -87,7 +87,7 @@ class Bouncer:
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
         self.phase, self.why, self.t, self.goal, self.ref, self.plan, self.ends = "wait", "", None, None, None, None, 0.0
-        self.shots, self.near, self.saw, self.before = deque(maxlen=8), deque(maxlen=6), -9.0, -9.0; self.ball = None; self.done = 0; self.hits = 0; self.active = 0; self.next = None; self.apex = 0.0; self.e = e0; self.since = 0.0; self.lost = 0; self.tops = []
+        self.shots, self.near, self.saw, self.before = deque(maxlen=8), deque(maxlen=12), -9.0, -9.0; self.ball = None; self.done = 0; self.hits = 0; self.active = 0; self.next = None; self.apex = 0.0; self.e = e0; self.since = 0.0; self.lost = 0; self.tops = []
 
     # -- what the outside may read
     @property
@@ -237,9 +237,15 @@ class Bouncer:
                 return state(q, float(z), float(vz), .1, 60.0), 1
         return None, 0
 
+    def holds(self):
+        """a hand holds the ball: it stays at one height for 6 pictures more than 3.5 cm above the paddle, where a flying ball cannot, or for 12 pictures lower down, where low hops look the same for a while (28 Dec 2026: three good balls were stopped)"""
+        def flat(n, least, most):
+            h = [v for _, v in list(self.near)[-n:]]; return len(h) == n and self.near[-1][0] - self.near[-n][0] < most and max(h) - min(h) < 1.5 and min(h) > least
+        return flat(6, 3.5, .25) or flat(12, -9.0, .5)
+
     def picture(self, pic):
         t, x, y, z = seen = self.look(*pic); self.before, self.saw = self.saw, t; self.near.append((t, z))
-        if self.beat and self.phase in ("join", "bounce") and len(self.near) == 6 and t - self.near[0][0] < .25 and max(h for _, h in self.near) - min(h for _, h in self.near) < 1.5:
+        if self.beat and self.phase in ("join", "bounce") and self.holds():
             return self.settle("a hand holds the ball", False)
         if self.phase == "wait":
             self.shots.append(seen); s, n = self.falls(), 0

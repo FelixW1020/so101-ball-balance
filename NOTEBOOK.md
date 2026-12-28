@@ -448,6 +448,14 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - Settings tuned for six minutes in that case: 59.2 -> 62.7 % on 1,200 new balls (+3.4, give or take 1.7), in the kinder case 84 -> 81 %. Taken over.
 - What would help most is a better reading of the ball's size: without that noise the lengthwise error falls to a quarter in the simulation.
 
+## 28 Dec 2026, 13:37: 14 balls with the newly tuned settings, worse than at 12:03
+
+- `go --way beat --stiff 64 --seconds 100`, 14 balls. Hits by the program: 3, 4, 3, 2, 1, 3, 3, 8, 11, **27**, 5, 4, 10, 9. **3 of 14 reached 10** (12:03: 4 of 6). Counted from the pictures alone: 4, 3, 4, 3, 0, 3, 5, 3, 12, 15, 1, 4, 8, 10, also 3 of 14; the 27 is not confirmed by the pictures, which show 15 in a row.
+- The simulation had said about 60 %. **It is still too kind, and tuning in it did not carry over.** Three things were changed at once (bounciness .74, hop 7.8, new settings), so the round does not say which one hurt. A gap like 4 of 6 against 3 of 14 comes up by luck about 1 time in 12.
+- **My mistake:** balls 3, 8 and 12 were bouncing freely and were stopped with "a hand holds the ball": six pictures within 1.5 cm, which low hops also give. Now that takes 3.5 cm of height, or 12 pictures. In the simulation it changes the share that reaches 10 by nothing, so it is not the reason for the weak round.
+- Not the reason either: when the balls were let go (28 to 128 ms from the nearest swing; simulated with that scatter still 53 to 64 %), and the forecast errors (the same as at 12:03 or a little smaller).
+- Open: the ball rises .4 cm higher after a hit than expected, on both rounds. 9 of the 12 balls that left went over the far edge, 1 over the near one; simulated 2 to 1, so too few to be sure.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
