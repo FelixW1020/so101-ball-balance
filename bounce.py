@@ -131,6 +131,7 @@ class Bouncer:
     mid, row, wide, rs, hs = 0.0, 0.0, 0.0, 0.0, 0.0      # a falling ball is a streak: so much of the way from the finder's circle to the streak's middle; ms by which each row of the picture is later than the one above; so much of the way to its half width; the ball looks so much larger, heights so much smaller than they are
     rx, ry, rz = None, None, None                            # cm2, how far a picture may be off, lengthwise, sideways, up; None: from `blur`
     qx, qzv, qz0, zoff = .5, .03, 1.5, 0.0                    # how far a hit may be off: deg of tilt, share of the speed, cm/s; cm the ball touches earlier than thought
+    slack, heed, met, wished = 0.0, 0.0, None, None           # deg by which the hand hangs too low (far edge down) when it meets the ball in the middle of a swing, and so much of what every hit shows is taken over (`felt`)
     drop, top = 20.0, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
     blind = .40                          # s: the swinging paddle knows the ball well enough to go on for a whole hop without seeing it
 
@@ -164,7 +165,7 @@ class Bouncer:
         return [x, y, z, X, Y, Z, t + dt]
 
     def hit(self, s):
-        x, y, z, X, Y, Z, t = s; lean = x[3], y[3]; end = self.past[-1][0]; hi = min(t + .015, end); lo = hi - .03; q = self.was(t); h, P, R = self.plate(q, x[0], y[0], lean)
+        x, y, z, X, Y, Z, t = s; self.met = t; lean = x[3], y[3]; end = self.past[-1][0]; hi = min(t + .015, end); lo = hi - .03; q = self.was(t); h, P, R = self.plate(q, x[0], y[0], lean)
         w = (self.plate(self.was(hi), x[0], y[0], lean)[0] - self.plate(self.was(lo), x[0], y[0], lean)[0]) / .03; e, a = z[2], self.a; vr = max(w - z[1], 0.0); e = min(max(e - self.dull * (vr - 100), .3), .95); k = (1 + e - a) * vr; m = 1.5 * a * vr; new = []
         for v, tilt in ((x, P), (y, R)):                      # v[3] is already in the tilt
             new.append([v[0], (1 - a) * v[1] + a * v[2] + k * tilt, 1.5 * a * v[1] + (1 - 1.5 * a) * v[2] + m * tilt, v[3]])
@@ -271,6 +272,7 @@ class Bouncer:
             return
         s, n, top = self.on(self.ball, t); self.done += n
         if n:
+            self.felt(self.met)
             self.tops = (self.tops + [top])[-3:]
         X, Y, Z = s[3:6]; off = z - s[2][0]
         if abs(off) > 4 + 25 * Z[0, 0] ** .5 or abs(x - s[0][0]) > 3 + 4 * X[0, 0] ** .5 or abs(y - s[1][0]) > 2.5 + 4 * Y[0, 0] ** .5:      # something else, or the ball is not where it should be
@@ -373,12 +375,20 @@ class Bouncer:
         x, y, z = s[:3]; lv = self.level(); new = self.aimed is None or self.aimed[1] != hits
         if new and self.landing and hits > 1:
             self.beat.landed(*self.landing)
-        zero = self.plate(lv, 0.0, 0.0, (x[3], y[3]))[0]; self.straight, roll, self.landing, left = self.beat.ball((x[0], x[1], y[0], y[1], z[0] - zero, z[1]), 0.0, z[2], lv[0], self.step_, new, self.start == "still" and hits == 0)
+        zero = self.plate(lv, 0.0, 0.0, (x[3], y[3]))[0]; self.straight, roll, self.landing, left = self.beat.ball((x[0], x[1], y[0], y[1], z[0] - zero, z[1]), 0.0, z[2], lv[0], self.step_, new, self.start == "still" and hits == 0, self.slack)
+        self.wished = self.wished if self.wished is not None else deque(maxlen=24); self.wished.append((t, t + left, lv[0] + self.beat.want[0]))
         if self.off_beat is None and hits == 0 and self.start != "still":      # how far from the beat this ball lands: parts of a swing, -.5 to .5
             self.off_beat = ((t + left - self.shift) * self.beat.f + .5) % 1 - .5
         self.next, self.aimed = (t + left, *self.landing), (t, hits); ta = t + self.ahead
         if t + left - ta > self.freeze:
             k = self.at(1, ta); self.plan = [(lv[0], 0.0, 0.0, 0.0, 0.0, 0.0), stroke(*k, lv[1] + roll, 0.0, 0.0, t + left - ta)]; self.ends, self.starts, self.used = t + left, ta, None
+
+    def felt(self, th):
+        """after a hit at time th: was the hand at the angle it was sent to? Read from the encoder alone, so no error of the camera gets in. On 28 Dec 2026 it hung .4 and 1.1 deg too low, which pushed every ball forward"""
+        w = [q for q in self.wished or () if q[0] < th - .02 and abs(q[1] - th) < .03]
+        if w:
+            self.missed = self.was(th)[0] - w[-1][2]; self.slack = min(max(self.slack + self.heed * min(max(self.missed, -3.0), 3.0), -2.5), 2.5)
+    missed = 0.0
 
     def learned(self, t):
         """20 ms after a hit: did the paddle do what was wanted at that moment? What it fell short is added to the next strokes"""

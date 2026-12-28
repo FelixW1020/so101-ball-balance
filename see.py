@@ -27,7 +27,8 @@ BALL = 2.0                            # cm, the ball's radius
 F0 = 450.0                            # px: a first guess at the lens (about 70 degrees across); calibrate() corrects it
 # On this wooden table the wood reaches saturation 126 at most (26 Dec 2026), and glare makes 13 % of the picture 'white'.
 #            lowest hue, saturation, brightness ; highest     (OpenCV: hue 0-179)
-COLOURS = {"orange": ((4, 150, 80), (24, 255, 255)), "white": ((0, 0, 165), (179, 70, 255)), "yellow": ((22, 110, 110), (38, 255, 255))}
+COLOURS = {"orange": ((4, 150, 80), (24, 255, 255)), "white": ((0, 0, 165), (179, 70, 255)), "yellow": ((22, 110, 110), (38, 255, 255)),
+           "sharp": ((8, 60, 88), (20, 190, 255))}      # the orange ball with the shutter open for 4 ms (28 Dec 2026; at 5 to 8 ms its underside looks like the rubber): hue 9-14, saturation 90-204, brightness 100-236. The table is darker (52-75), the rubber redder (hue 4-9, saturation over 177)
 
 
 def index_of(name: str) -> int:
@@ -47,6 +48,8 @@ def mask(img, colour="orange", dark=False):
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); m = cv2.inRange(hsv, np.array(lo), np.array(hi))
     if colour == "orange":                                               # dark: from 150 on, as in the shadow of a hand
         m |= cv2.inRange(hsv, np.array((2, 60, 150) if dark else (1, 0, 228)), np.array((28, 215, 255) if dark else (30, 175, 255))) | cv2.inRange(hsv, np.array((0, 0, 228)), np.array((179, 60, 255)))
+    if colour == "sharp":                                                # its shaded lower side
+        m |= cv2.inRange(hsv, np.array((10, 190, 88)), np.array((18, 225, 255)))
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
@@ -113,7 +116,7 @@ def find(img, colour="orange", near=None, dark=False, box=None, air=False):
                 continue
         if air:
             d = np.zeros((H, W), np.uint8); cv2.circle(d, (int(round(o[0])), int(round(o[1]))), int(.8 * o[2]), 255, -1); b, g_, r_, _ = cv2.mean(img, d)
-            if not 20 < o[2] < 60 or r_ - b < 60 or o[1] > low - .3 * o[2] or callable(air) and not air(*o):
+            if not 20 < o[2] < 60 or r_ - b < (40 if colour == "sharp" else 60) or o[1] > low - .3 * o[2] or callable(air) and not air(*o):
                 continue
         elif red is not None:
             edge = np.zeros((H, W), np.uint8); cv2.circle(edge, (int(round(o[0])), int(round(o[1]))), int(o[2] + 6), 255, 7)
@@ -125,6 +128,33 @@ def find(img, colour="orange", near=None, dark=False, box=None, air=False):
     if best is None and colour == "orange" and not dark:
         return find(img, colour, near, True, None, air)
     return best and best[1]
+
+
+RAYS = 64
+_RAY, _FAR = np.stack([np.cos(np.arange(RAYS) * 2 * np.pi / RAYS), np.sin(np.arange(RAYS) * 2 * np.pi / RAYS)], 1), np.linspace(.55, 1.5, 58)
+
+
+def rim(img, u, v, r):
+    """The ball near (u, v, r) measured at its edge, for sharp pictures (shutter 4 ms) -> u, v, r, or None. Along 64 rays the edge is where the ball's colour has fallen to half; through the points that agree goes
+    a circle drawn out upright by its flight. Logo, tripod, fingers and the rubber below fall out as long as a quarter of the edge is clean. Halves the noise of the size: 2.9 -> 1.5 % (film of 28 Dec 2026, 14:46)"""
+    long, n, i = 0.0, RAYS, np.arange(RAYS); H, W = img.shape[:2]
+    for _ in range(2):                                                   # the second time from a better start
+        p = cv2.remap(img, (u + r * _FAR[None] * _RAY[:, :1]).astype(np.float32), (v + r * _FAR[None] * _RAY[:, 1:]).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0)).astype(np.float32)
+        s = cv2.blur(p[:, :, 1] + .5 * p[:, :, 2] - .5 * p[:, :, 0], (3, 1)); top, low = np.median(s[:, :12], 1), s[:, 20:].min(1); half = (top + low) / 2; under = s < half[:, None]; under[:, :8] = False; k = under.argmax(1); ok = (k > 8) & (top - low > 28); k = np.maximum(k, 1)
+        a, b = s[i, k - 1], s[i, k]; far = (_FAR[k - 1] + np.clip((a - half) / np.maximum(a - b, 1e-3), 0, 1) * (_FAR[1] - _FAR[0])) * r; x, y = u + far * _RAY[:, 0], v + far * _RAY[:, 1]
+        ok &= (y > 2) & (y < H - 3) & (x > 1) & (x < W - 2) & (s[i, np.maximum(k - 4, 0)] - s[i, np.minimum(k + 4, 57)] > .55 * (top - low))
+        if ok.sum() < RAYS // 4:
+            return None
+        c = np.array([u, v, r, long]); hold = np.diag([1e-3, 1e-3, 1e-3, .6])
+        for t in range(13):
+            dx, dy = x - c[0], y - c[1]; q = np.maximum(np.abs(dy) - c[3], 0); d = np.maximum(np.hypot(dx, q), 1e-3); e = d - c[2]
+            if t == 12:
+                break
+            w = ok / (1 + (e / (3.0 if t < 4 else 1.2)) ** 2) ** (1 if t < 4 else 1.5); J = np.stack([-dx / d, -np.sign(dy) * q / d, -np.ones(n), -q / d], 1); c = c - np.linalg.solve((J * w[:, None]).T @ J + hold, (J * w[:, None]).T @ e + np.array([0, 0, 0, .03 * c[3]])); c[3] = min(max(c[3], 0), .6 * c[2])
+        if (ok & (np.abs(e) < 1.8)).sum() < RAYS // 4 or not .6 * r < c[2] < 1.5 * r:
+            return None
+        u, v, r, long = map(float, c)
+    return u, v, r
 
 
 def streak(m, u, v, r):
@@ -311,7 +341,9 @@ class Eye(threading.Thread):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
             self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; o = find(small, self.colour, self.near, box=self.box, air=self.air) if self.look and not (self.red and rubber(small) is None) else None
-            if o and self.streak:                                        # + top, bottom, width of what the moving ball draws
+            if o and self.colour == "sharp":
+                o = rim(small, *o[:3]) or o
+            elif o and self.streak:                                        # + top, bottom, width of what the moving ball draws
                 o = (*o, *(streak(mask(small[:235], self.colour), *o) or ()))
             self.out = (self.n, t, o)
             if self.film:

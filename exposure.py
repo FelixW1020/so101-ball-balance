@@ -38,9 +38,14 @@ def chosen():
     return json.loads(FILE.read_text()) if FILE.exists() else None
 
 
+# Sharp pictures show the ball as large as it is: .96 to 1.02 times where it touched the middle of the paddle, 1.04 to 1.07 at the far edge (film of 28 Dec 2026, 14:46). The -10 % of the blurred ones, kept by mistake in that
+# round, put it 1 to 2.5 cm too close to the hand, and the paddle pushed it over the far edge.
+SHARP = dict(rs=.02, hs=0.0, zoff=0.0, rx=.3, ry=.015, rz=.06)
+
+
 def differs(now, margin, sight):
-    """the picture is taken in the middle of the open time, so a shorter one is later than thought by half the difference; larger: how much larger the ball looks than on automatic"""
-    return dict(margin=margin - (USUAL - now["ms"]) / 2000, sight=sight | dict(rs=1 - (1 - sight["rs"]) / now.get("larger", 1.0)))
+    """the picture is taken in the middle of the open time, so a shorter one is later than thought by half the difference"""
+    return dict(margin=margin - (USUAL - now["ms"]) / 2000, sight=sight | SHARP)
 
 
 if __name__ == "__main__":

@@ -221,6 +221,11 @@ class Pretend:
         pass
 
 
+def square(rows):
+    """rows of numbers -> an array, short ones filled up with nan: one odd row must not cost a whole round (28 Dec 2026, 14:46)"""
+    n = max((len(r) for r in rows), default=0); return np.array([[*r, *(np.nan,) * (n - len(r))] for r in rows], float).reshape(len(rows), n)
+
+
 class Loop:
     """Calls `decide(k, t, tilt, picture or None)` 100 times a second; it returns the goal (deg from level). Limits every goal, writes everything down."""
 
@@ -240,10 +245,10 @@ class Loop:
             far = far + 1 if np.abs(goal - tilt).max() > 9 else 0
             if far > 40:
                 raise Stop(f"the wrist does not follow: asked {goal.round(1)}, is at {tilt.round(1)} deg")
-            w.send(goal); self.log.append([w.now() - t0, *tilt, *goal, *((new[1] - t0, *(new[2] or (np.nan,) * 3)) if new else (np.nan,) * 4)])
+            w.send(goal); self.log.append([w.now() - t0, *tilt, *goal, *((new[1] - t0, *(new[2] or (np.nan,) * 3)[:3]) if new else (np.nan,) * 4)])
             nxt = max(k + 1, int((w.now() - t0) / TICK + 1e-6) + 1)      # never the same tick twice
             self.slow += nxt > k + 1; k = nxt; w.wait(t0 + k * TICK)
-        return np.array(self.log)
+        return square(self.log)
 
 
 def level(lean):

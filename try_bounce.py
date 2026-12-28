@@ -74,6 +74,8 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
         f = kw["plan"]["f"]; hand += 2.2; fall = math.sqrt(2 * X[2] / G)
         if beat:
             off_ = (beat[0] + beat[1] * float(g.normal())) / 360; hand = (round((hand + fall) * f) + off_) / f - fall
+    if J and c.get("lag"):                                     # the wrist follows more slowly than the program believes
+        J[0].lag *= c["lag"]
     dt = .001; t = 0.0; past3 = []; lasthit = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
     lev_ = 22 * c.get("lever", 0.0) * D      # the sway lifts the paddle more (or less) than the same turn of the wrist would: -.08 to 0 measured in the phone's film
     zp = lambda x, y: -22.035 * (q[0] - f0) * D - lev_ * (q[0] - sens[0]) - 8 * dyn * D - x * (q[0] + lean[0] + c["dome"] * x + creep * t + dyn) * D - y * (q[1] + lean[1] + c["dome"] * y) * D
@@ -154,7 +156,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
                     k_ = min(range(max(len(past3) - 14, 0), len(past3)), key=lambda j: abs(past3[j][0] - b.ball[6])); p_ = past3[k_]; d_ = b.ball[6] - p_[0]; B_ = b.ball
                     if p_[7] == b.done and abs(d_) < .02:
                         c["watch"].append((b.ball[6] - p_[8], p_[7], B_[0][0] - p_[1] - p_[4] * d_, B_[0][1] - p_[4], B_[1][0] - p_[2] - p_[5] * d_, B_[1][1] - p_[5], B_[2][0] - p_[3] - p_[6] * d_ + G * d_ * d_ / 2, B_[2][1] - p_[6] + G * d_, B_[2][2] - e0))
-            enc = [round(k / .0879) * .0879 for k in (sens if H else q)]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, *go))
+            enc = [round(k / .0879) * .0879 for k in (sens if H else q)]; c0 = time.perf_counter(); go = b.tick(t, enc, pic); ticks.append(time.perf_counter() - c0); go = [round(k / .0879) * .0879 for k in go]; goals.append((t, go[0] + c.get("sag", 0.0), go[1]))
             assert i == 0 or all(abs(x - y) <= BB.STEP + .1 for x, y in zip(go, lastu)); lastu = go
             if trace is not None:
                 trace.append((t, X[0], X[1], X[2], zp(X[0], X[1]), q[0], b.ref[0][0], go[0], b.now[0][0] if b.now else np.nan, b.now[1][0] if b.now else np.nan, b.now[2][0] if b.now else np.nan, q[1], b.ref[1][0], b.lean[0] - lean[0], b.lean[1] - lean[1], b.e - e0, hits, b.hits))

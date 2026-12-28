@@ -5,7 +5,7 @@
     $PY juggle.py flick --i-may-move-the-arm      # no ball: quick 5 deg tilts, first with the motors' limit, then without. It showed how late the wrist is; lifting the limit changed nothing
     $PY juggle.py air   --i-may-move-the-arm      # no ball: the arm moves, the ball is made up and bounces off the paddle as it really moves. --e .81: on a livelier paddle
     $PY juggle.py stiff --i-may-move-the-arm      # no ball: small quick tilts with the wrist motor as stiff as always (32), at 48 and at 64. How quickly does it follow then, does it tremble?
-    $PY juggle.py expose --i-may-move-the-arm     # the arm holds still, you hold the ball a hand above the paddle for 15 s: how short may the camera's shutter be? `go` then uses what it chose
+    $PY juggle.py expose --i-may-move-the-arm     # the arm holds still, you hold the ball three fingers above the paddle for 15 s: how short may the camera's shutter be? `go` then uses what it chose
     $PY juggle.py tilt  --i-may-move-the-arm      # drop the ball: no strokes, the paddle only tilts to keep it in the middle
     $PY juggle.py one   --i-may-move-the-arm      # drop the ball: one stroke, then the paddle goes level
     $PY juggle.py three --i-may-move-the-arm      # three strokes
@@ -43,7 +43,7 @@ STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=
 REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0, room=1.0)      # room: the depth camera's lean was right to .6 deg, what was learned from one ball to the next went up to 6 deg wrong. the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
 PLANNED = REAL | dict(servo="ahead", margin=0.0, dull=.002, lead=.012, e0=.66, plan=dict(aim=2.5, doubt=.3))      # wrist and ball planned together, four hits ahead (ahead.py), the ball 2.5 cm beyond the middle, where the same turn lifts more; the paddle gives back less of a faster ball. `--old`: without
 SIGHT = dict(mid=.68, row=.057, wide=.63, rs=-.10, hs=.043, rx=.85, ry=.028, rz=.16, qx=1.1, qzv=.063, qz0=3.6, zoff=.08)      # the two ball rounds of 28 Dec 2026 put through the program again: with these the next picture is best foretold, also in the round they were not fitted on
-WAYS = PLANNED | dict(servo="rhythm", e0=.765, dull=.0011, grip=.61, lean_sd=.5, late=.0016, margin=.009, sight=SIGHT)                 # rhythm.json holds the rest, found by try_rhythm.py
+WAYS = PLANNED | dict(servo="rhythm", e0=.765, dull=.0011, grip=.61, lean_sd=.5, late=.0016, margin=.009, sight=SIGHT | dict(slack=.5, heed=.15))                 # rhythm.json holds the rest, found by try_rhythm.py
 FALL, WAITS = .139, .9                                               # s a ball falls from 9.5 cm; s the ticks run before it begins
 HEIGHT = 4.5                                                         # cm: low hops need the least from this wrist
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
@@ -151,7 +151,7 @@ def play(world, b, step, seconds, L, say=print, out=None, air=None, timing=None)
     finally:
         if todo is None and b.phase in ("join", "bounce"):
             out.append(dict(t=round(world.now() - t0, 2), hits=b.hits, strokes=b.active, why="time was up"))
-        play.notes = np.array(notes)
+        play.notes = B.square(notes)
     return out
 
 
@@ -251,6 +251,7 @@ def shutter(eye, folder=None, rounds=3, now=time.perf_counter, wait=time.sleep):
         for i, (ms, gain) in enumerate(SHUT):
             if not (exposure.auto() if ms is None else exposure.fixed(ms, gain)):
                 raise B.Stop("the camera does not take the setting")
+            eye.colour = "sharp" if ms else "orange"
             wait(.45 if ms else .9); t = now(); n = eye.out[0]            # automatic needs longer to settle
             while now() - t < .5:
                 if eye.out[0] == n:
@@ -263,6 +264,21 @@ def shutter(eye, folder=None, rounds=3, now=time.perf_counter, wait=time.sleep):
                 import cv2
                 cv2.imwrite(str(folder / f"shutter_{ms or 'auto'}.png"), eye.img)
     return np.array(R, float)
+
+
+def ready(world, long=40.0, now=time.perf_counter, wait=time.sleep):
+    """waits until the held ball is seen in 12 pictures in a row, not cut off by the picture's edge, and says what to do"""
+    t = told = now(); n = good = 0
+    while now() - t < long:
+        k, _, o = world.eye.out
+        if k != n:
+            n = k; good = good + 1 if o and o[1] > 1.1 * o[2] else 0
+            if good >= 12:
+                world.speak("Good. Keep it still."); wait(1.5); return
+        if now() - told > 5:
+            told = now(); world.speak("Lower, please." if not o or o[1] <= 1.1 * o[2] else "Still, please.")
+        wait(.005)
+    raise B.Stop("the ball was not seen")
 
 
 def shortest(R, say=print):
@@ -330,6 +346,7 @@ def main(a):
             shut = True
             if not exposure.fixed(open_["ms"], open_["gain"]):
                 raise B.Stop("the camera does not take the shutter time")
+            world.eye.colour = "sharp"
         L = B.Loop(world, F.STEEP)
         if ("--stiff" in a or way) and step != "stiff":           # the new ways are made for 64
             firm = True; k = float(np.clip(opt("--stiff", 64 if way else 32), 32, 64)); WM.FLEX |= dict(lag=WM.FLEX["lag"] * 32 / k, rub=WM.FLEX["rub"] * 32 / k)
@@ -362,7 +379,7 @@ def main(a):
             for joint, name in enumerate(("forward/back", "left/right")):
                 print(f"{name}: half way after {R[0][joint][0]:.0f} ms with the limit, {R[1][joint][0]:.0f} without; 85 % after {R[0][joint][1]:.0f} and {R[1][joint][1]:.0f} ms")
         elif step == "expose":
-            shut = True; world.speak("Hold the ball over the middle, a hand above the paddle, with two fingers from above. Keep it still until I thank you."); time.sleep(8); R = shutter(world.eye, folder); np.save(folder / "shutter.npy", R); best = shortest(R)
+            shut = True; world.speak("Hold the ball three fingers above the middle of the paddle, with two fingers from above."); time.sleep(5); ready(world); R = shutter(world.eye, folder); np.save(folder / "shutter.npy", R); best = shortest(R)
             if best:
                 exposure.FILE.write_text(json.dumps(best) + "\n")
             print("chosen:", best or "none, automatic stays")
@@ -391,7 +408,7 @@ def main(a):
 
         def save():
             how = dict(shutter=open_, way=way, stiff=k if firm and step != "stiff" else 32, plan=b.how if b else {}, e0=b.e00 if b else None, shift=b.shift if b else None, ticks=(timing.began - L.t0, timing.every) if timing and timing.zero is not None else None, paddle=dict(f=float(pad.f), o=list(map(float, pad.o)), fwd=list(map(float, pad.fwd)), left=list(map(float, pad.left))))
-            np.savez(folder / "log.npz", log=np.array(L.log), notes=play.notes, joints=np.array(getattr(world, "joints", [])), pictures=np.array(getattr(getattr(world, "eye", None), "times", [])) - getattr(L, "t0", 0.0), scene=np.array(getattr(getattr(world, "scene", None), "times", [])) - getattr(L, "t0", 0.0), began=getattr(L, "t0", 0.0)); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)), how=how), default=float))
+            np.savez(folder / "log.npz", log=B.square(L.log), notes=play.notes, joints=np.array(getattr(world, "joints", [])), pictures=np.array(getattr(getattr(world, "eye", None), "times", [])) - getattr(L, "t0", 0.0), scene=np.array(getattr(getattr(world, "scene", None), "times", [])) - getattr(L, "t0", 0.0), began=getattr(L, "t0", 0.0)); (folder / "juggle.json").write_text(json.dumps(dict(step=step, quick_wrist=fast, out=out, lean=list(map(float, lean)), how=how), default=float))
 
         def listen():
             try:
@@ -501,7 +518,11 @@ def test(quiet=True):
 
             def timed(*x, tick=tick):
                 c = time.perf_counter(); r = tick(*x); slow.append(1000 * (time.perf_counter() - c)); return r
-            b.tick = timed; out = play(w, b, step, 26.0, L, say, air=Air(pad, lean, .67, .0005, seed, high=9.5, first=6.0) if step == "air" else None, timing=timing); H += [o["hits"] for o in out]; late += timing.late if timing else []; why += [o["why"] for o in out]; q = np.array(L.log); jump = max(jump, np.abs(np.diff(q[:, 3:5], axis=0)).max()); far = max(far, np.abs(q[:, 3:5] + w.lean).max())
+            pics, few = w.picture, [0]
+
+            def picture(pics=pics, few=few):                         # as the real eye gives them: the streak is measured in some pictures only
+                p = pics(); few[0] += 1; return (*p[:2], (*p[2][:3], 0.0, 0.0, 0.0)) if p and p[2] and few[0] % 3 else p
+            w.picture = picture; b.tick = timed; out = play(w, b, step, 26.0, L, say, air=Air(pad, lean, .67, .0005, seed, high=9.5, first=6.0) if step == "air" else None, timing=timing); H += [o["hits"] for o in out]; late += timing.late if timing else []; why += [o["why"] for o in out]; q = np.array(L.log); jump = max(jump, np.abs(np.diff(q[:, 3:5], axis=0)).max()); far = max(far, np.abs(q[:, 3:5] + w.lean).max())
         ok = len(H) and np.median(H) >= least and jump <= 2.01 and far < 9.5; good &= bool(ok)
         print("ok  " if ok else "FAIL", f"{step} --way {way}: hits {H}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most; thinking {np.mean(slow):.1f} ms, 99 % under {np.quantile(slow, .99):.1f}, worst {max(slow):.1f}" + (f"; landed {late} ms off the beat" if late else "") + ("" if quiet else f" {why}"))
     WM.FLEX |= asis
@@ -540,7 +561,7 @@ def test(quiet=True):
             return {j: self.a[j] for j in js}
     bus = Bus(2); up = quick(bus, True, say) and (bus.a["wrist_flex"], bus.a["wrist_roll"], bus.a["shoulder_pan"]) == (0, 0, 254); back = quick(bus, False, say) and set(bus.a.values()) == {254}; ok = up and back and not quick(Bus(99), True, say); good &= ok
     g = np.random.default_rng(0); R = np.array([(k, i, float(q), *((300 + g.normal(), 100, 30 * (1.04 if i else 1) + g.normal(0, .3 if i < 5 else 3), 200, .6) if q else (np.nan,) * 5)) for k in range(3) for i in range(6) for q in g.random(15) < (1.0 if i < 4 else .99 if i == 5 else .6)]); r = shortest(R, say); d = exposure.differs(r, .009, SIGHT) if r else {}; dark = R.copy(); dark[:, 2:] = np.nan; dark[:, 2] = 0; lamp = R.copy(); lamp[:, 7] = 0
-    ok2 = r and (r["ms"], r["gain"]) == (5, 60) and abs(r["larger"] - 1.04) < .01 and abs(d["margin"] - .00425) < 1e-6 and abs((1 - d["sight"]["rs"]) * r["larger"] - (1 - SIGHT["rs"])) < 1e-9 and shortest(dark, say) is None and shortest(lamp, say) is None; good &= bool(ok2); print("ok  " if ok2 else "FAIL", f"shutter: of settings that lose the ball or shake its size none is chosen, a lamp neither, but {r}")
+    ok2 = r and (r["ms"], r["gain"]) == (5, 60) and abs(r["larger"] - 1.04) < .01 and abs(d["margin"] - .00425) < 1e-6 and d["sight"]["rs"] == exposure.SHARP["rs"] and d["sight"]["row"] == SIGHT["row"] and shortest(dark, say) is None and shortest(lamp, say) is None; good &= bool(ok2); print("ok  " if ok2 else "FAIL", f"shutter: of settings that lose the ball or shake its size none is chosen, a lamp neither, but {r}")
     print("ok  " if ok else "FAIL", "quick wrist: set, put back, and a motor that does not listen is noticed")
     return bool(good)
 

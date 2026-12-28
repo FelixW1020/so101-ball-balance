@@ -471,6 +471,21 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - Open: the paddle's roll follows the encoder by about 85 %. Small, not built in. Each hit turns the ball by about 1.2 deg at random; that cannot be computed away.
 - None of this has been on the arm. The simulated shares were too high twice today.
 
+## 28 Dec 2026, 14:46: 13 balls with the 4 ms shutter: 30 in a row, but only 2 of 13 reach 10
+
+- `juggle.py expose` first: the ball was held too high at the first try (my instruction), so the step now waits until it sees the ball and says "lower". Chosen by hand after that: **4 ms, gain 80**. There the old finder for orange lost up to 8 % of the pictures; a new range of colours finds 76 of 76, and none in 704 without a ball. At 5 to 8 ms the ball's shaded underside looks like the rubber.
+- `go --way beat --seconds 100`, 13 balls, hits: 8, 4, 6, 5, 3, 11, **30**, 4, 5, 5, 2, 3, 3. The film shows 31 touches in 8.5 s for the long one: **the longest row so far**. But 2 of 13 reach 10, no better than 13:37 (3 of 14); 12:03 had 4 of 6.
+- **My bug:** the streak's three numbers made the lines of the log unequally long, and at the end nothing could be saved. Only films and sound are left of this round. The tests on the pretend arm had never sent such pictures through the loop; now they do, and an odd line no longer costs the round.
+- **What the lost balls have in common: 10 of the 12 flights in the film end over the far edge** (13:37: 9 of 12). Between two hits the real paddle brings the ball back as strongly as the simulated one (-1.0 against -1.2 cm/s per cm) with the same scatter; but there is a constant push forward, +1.9 cm/s a hit, give or take .6. Sideways there is none (+.1).
+  - One part is the hand: when it meets the ball it hangs lower at the far edge than it was sent, by .2 deg at 12:03 and .8 at 13:37 (simulated -.2). The wrist also follows more slowly than assumed (16 to 20 ms, not 13), and at 13:37 it stood 2 deg beside its goal all the time (12:03: .3). In the simulation the planner makes up for both, so the cause is not found. Now the program measures the angle at every hit from the encoder and takes it out (`Bouncer.felt`).
+  - The other part was **my mistake in this round**: blurred pictures show a flying ball 10 % too small, and I kept that correction for the sharp ones, which show it as large as it is. That put the ball 1 to 2.5 cm too close to the hand. A ball held still cannot show it. Now `exposure.SHARP`.
+  - Both put into the pretend arm: lost over the far edge 77, over the near one 16, as on the arm; 10 in a row 42 %. With both corrected 50 to 52 %.
+- **The ball's edge instead of its colour patch** (`see.rim`): 64 rays, half strength, a circle drawn out by the flight. The size is steady to 1.5 % instead of 2.9, and the length it is drawn out by gives a shutter of 4.4 to 5 ms. In the simulation the pictures are now no longer what limits the share.
+- **Tried and dropped:** a wrong lean (left free, the program finds the same 8 to 9 deg, and 1 to 3 deg more fit worse); balls dropped off the middle (they were not); a motor with less strength (would explain the direction, but not with a limit the servo really has); a full disc as the finder's condition (never met).
+- Not yet on the arm.
+
+![The ball's edge at 4 ms: green counts, red does not, turquoise is the circle used in the round](docs/edge_4ms_1228.jpg)
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

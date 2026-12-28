@@ -108,14 +108,14 @@ class Rhythm:
         """since: s since it began to swing: grows to the full swing within `grow` s"""
         T = 1 / self.f; first = T - t % T; first += T * (first < .03); v = -self.A * 2 * math.pi * self.f * min(since / self.grow, 1.0) / self.reach / D; return self._plan([(first + k * T, level, v) for k in range(self.a.hits)], level, dt)
 
-    def ball(self, b, lean, e, level, dt, new, passive=False):
-        """lean: not used for the goal (level holds it). passive: no stroke at the next hit: there is no time left for a run-up"""
+    def ball(self, b, lean, e, level, dt, new, passive=False, slack=0.0):
+        """lean: not used for the goal (level holds it). passive: no stroke at the next hit: there is no time left for a run-up. slack: deg by which the hand hangs lower at a hit than it is sent"""
         A = d * HITS; tt, tilt, up, roll, at = A(), A(), A(), d(), (d * 2)(); a = self.a; a.e = e; n = self.lib.aims(C.byref(a), (d * 6)(*b), 0.0 if new else self.T0, tt, tilt, up, C.byref(roll), at)
         if new:
             self.T0 = tt[0]
         if passive:
             tilt[0] = up[0] = 0.0
-        self.want = tilt[0], up[0]; hits = [(tt[i], level + tilt[i], -up[i] / (self.reach + (at[0] if i == 0 else 0)) / D) for i in range(n)]; return self._plan(hits, level, dt), roll.value, (at[0], at[1]), tt[0]
+        self.want = tilt[0], up[0]; hits = [(tt[i], level + tilt[i] - slack, -up[i] / (self.reach + (at[0] if i == 0 else 0)) / D) for i in range(n)]; return self._plan(hits, level, dt), roll.value, (at[0], at[1]), tt[0]
     want = 0.0, 0.0
 
     def landed(self, x, y):
