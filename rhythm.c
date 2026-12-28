@@ -95,3 +95,5 @@ int aims(const Aim *a, const double *b, double T0, double *tt, double *tilt, dou
     return n;
 }
 int size(void) { return sizeof(Plan); }
+// the hand's path for a whole round, encoder readings every h s: for fitting the hand to a film (hand.py)
+void path(const double *q, int n, double h, const Play *s, double share, double *out) { Hand x = {q[0], 0, 0}; for (int i = 0; i < n; i++) { double v = i ? (q[i] - q[i - 1]) / h : 0; hand(&x, s, q[i], v, h); out[i] = q[i] - share * (q[i] - x.p); } }

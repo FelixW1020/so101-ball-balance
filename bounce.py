@@ -119,6 +119,8 @@ class Bouncer:
         """level and finished: the balancing may take the ball, or `again` waits for the next"""
         return self.phase == "settle" and not self.steer
     steer = False
+    drop, top = 17.5, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
+    blind = .40                          # s: the swinging paddle knows the ball well enough to go on for a whole hop without seeing it
 
     def again(self):
         """ready for the next ball; keeps what it learned about the lean"""
@@ -211,7 +213,7 @@ class Bouncer:
         if max(abs(b[1]), abs(b[2])) > 7:
             return None, 0
         def state(q, z, vz, sz, svz):
-            T = np.array([k[0] - b[0] for k in q]); A = np.column_stack([np.ones(len(q)), T]); y = np.linalg.lstsq(A, np.array([k[2] for k in q]), rcond=None)[0]; x = float(np.mean([k[1] for k in q]))
+            T = np.array([k[0] - b[0] for k in q]); A = np.column_stack([np.ones(len(q)), T]); y = np.linalg.lstsq(A, np.array([k[2] for k in q]), rcond=None)[0] if len(q) > 1 else (b[2], 0.0); x = float(np.mean([k[1] for k in q]))
             return [[x, 0.0, 0.0, self.believed[0]], [float(y[0]), .5 * float(y[1]), 0.0, self.believed[1]], [z, vz, self.e0, 0.0], np.diag([.3, 90.0, 25.0, sd]), np.diag([.03, 60.0, 25.0, sd]), np.diag([sz, svz, .04 ** 2, self.late ** 2]), b[0]]
         if len(p) > 1:
             a = p[-2]; dt = b[0] - a[0]
@@ -219,6 +221,9 @@ class Bouncer:
                 m = (b[3] - a[3]) / dt; v = m - G * dt / 2; high = b[3] + v * v / 2 / G - self.plate((f0, r0), b[1], b[2], self.believed)[0]
                 if m < -45 and v < -58 and 4 < high < 22 and b[3] > self.plate((f0, r0), b[1], b[2], self.believed)[0] - .4 and math.hypot(b[1] - a[1], b[2] - a[2]) < 2.5:
                     return state([a, b], b[3], v, .1, 130.0), 0
+        zero = self.plate((f0, r0), b[1], b[2], self.believed)[0]
+        if self.start == "still" and self.drop and 1.0 < b[3] - zero < self.top and (len(p) < 2 or b[0] - p[-2][0] > .11) and max(abs(b[1]), abs(b[2])) < 4:      # it was not there a picture ago and is well inside the picture now: only a falling ball is that quick, and the height it was let go at says how quick
+            return state([b], b[3], -math.sqrt(2 * G * (self.drop - b[3] + zero)), .1, 14.0 ** 2), 0
         q = p[-3:]
         if len(q) == 3 and q[-1][0] - q[0][0] < .12 and len(p) > 3:
             T = np.array([k[0] - b[0] for k in q]); A = np.column_stack([np.ones(3), T]); zz = np.array([k[3] for k in q]) + G * T * T / 2; z, vz = np.linalg.lstsq(A, zz, rcond=None)[0]; bad = np.abs(A @ (z, vz) - zz).max(); fell = any(g[3] - h[3] > 2.0 and h[0] - g[0] < .12 and b[0] - h[0] < .25 for g, h in zip(p[:-3] + q[:1], p[1:-2] + q[:1]))
@@ -299,7 +304,7 @@ class Bouncer:
                 self.settle(f"{self.strokes} strokes done")
             if len(tops) > 1 and max(tops[-2:]) < LOW or (self.tilt_only or self.phase == "settle") and tops[-1] < LOW:
                 return self.settle(f"hits only {tops[-1]:.1f} cm high", False)
-        if t - max(self.seen, self.since) > BLIND + self.delay:
+        if t - max(self.seen, self.since) > (self.blind if self.beat else BLIND) + self.delay:
             return self.settle("the ball was not seen", False)
         if self.lost > 3 or self.odd > (4 if self.phase == "join" else 15):
             return self.settle("the ball is not where it should be", False)
