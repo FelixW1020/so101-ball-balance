@@ -135,23 +135,23 @@ def stiffen(bus, to, say=print):
 
 
 def nudges(L, lean, sizes=(3.0, 5.0)):
-    """a second still, then quick tilts of flex from level and back -> log rows. Raises Stop if the wrist trembles"""
-    level = np.array([-lean[0], -lean[1]]); plan = [(1.0 + .8 * i + (.35 if back else 0), 0.0 if back else s) for i, s in enumerate([v * k for v in sizes for k in (1, -1)]) for back in (False, True)]; a = len(L.log); L.last = level.copy(); seen = []
+    """slowly to level, still for .8 s, then quick tilts of flex from level and back -> log rows. Raises Stop if the wrist trembles while it should be still"""
+    level = np.array([-lean[0], -lean[1]]); plan = [(2.2 + .8 * i + (.35 if back else 0), 0.0 if back else s) for i, s in enumerate([v * k for v in sizes for k in (1, -1)]) for back in (False, True)]; a = len(L.log); start = np.array(L.w.tilt(), float); L.last = start.copy(); seen = []
 
     def decide(k, now, tilt, pic):
-        seen.append(tilt[0]); goal = level.copy()
-        if .5 < now < 1.0 and np.ptp(seen[-40:]) > 1.2:
+        seen.append(tilt[0]); goal = start + (level - start) * min(now / 1.0, 1.0)
+        if 1.8 < now < 2.2 and np.ptp(seen[-40:]) > 1.2:
             raise B.Stop("the wrist trembles")
         for at, to in plan:
             if now >= at:
                 goal[0] = level[0] + to
         return goal
-    L.run(decide, 1.0 + .8 * len(sizes) * 2 + .4); return np.array(L.log[a:])
+    L.run(decide, 2.2 + .8 * len(sizes) * 2 + .4); return np.array(L.log[a:])
 
 
 def follows(rows):
     """the wrist model's lag (s) and friction (deg) that fit the quick tilts best -> (rms deg, lag, friction, zero), trembling while still (deg)"""
-    t, q, g = rows[:, 0], rows[:, 1], rows[:, 3]; still = (t > .5) & (t < 1.0); best = (9.0,); use = t > .8
+    t, q, g = rows[:, 0], rows[:, 1], rows[:, 3]; still = (t > 1.8) & (t < 2.2); best = (9.0,); use = t > 2.0
     for lag in (.008, .010, .0115, .013, .0155, .018, .0215, .026, .031, .037):
         for rub in (.25, .4, .55, .7, .9):
             for home in np.arange(-1.6, 1.3, .4):
@@ -372,8 +372,14 @@ def test(quiet=True):
         ok = len(H) and max(H) >= least and jump <= 2.01 and far < 9.5 and (step != "one" or max(S) <= 1); good &= bool(ok)
         print("ok  " if ok else "FAIL", f"looking ahead, {step}, wrist x{k}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most; thinking {np.mean(slow):.1f} ms, 99 % under {np.quantile(slow, .99):.1f}, worst {max(slow):.1f}")
     for k in (1, 2):
-        WM.FLEX |= dict(lag=asis["lag"] / k, rub=asis["rub"] / k); w = Toy(pad, lean, 3, .66, True); w.free = 1e9; r = nudges(B.Loop(w, 24.0), lean); WM.FLEX |= asis; (err, lag, rub, home), shake = follows(r); ok = abs(lag * k / asis["lag"] - 1) < .25 and err < .25; good &= ok
+        WM.FLEX |= dict(lag=asis["lag"] / k, rub=asis["rub"] / k); w = Toy(pad, lean, 3, .66, True); w.free = 1e9; w.true = WM.Wrist(1.0, 0.0); w.q = np.array([1.0, 0.0]); r = nudges(B.Loop(w, 24.0), lean); WM.FLEX |= asis; (err, lag, rub, home), shake = follows(r); ok = abs(lag * k / asis["lag"] - 1) < .25 and err < .25; good &= ok
         print("ok  " if ok else "FAIL", f"stiff: a wrist with {1000 * asis['lag'] / k:.0f} ms lag and {asis['rub'] / k:.2f} deg friction is found to have {1000 * lag:.0f} ms and {rub:.2f} deg ({err:.2f} deg off)")
+    w = Toy(pad, lean, 3, .66, True); w.free = 1e9; calm = w.tilt; w.tilt = lambda: calm() + np.array([1.0 * np.sin(60 * w.t), 0.0])
+    try:
+        nudges(B.Loop(w, 24.0), lean); ok = False
+    except B.Stop:
+        ok = w.t < 2.3
+    good &= ok; print("ok  " if ok else "FAIL", f"stiff: a wrist that trembles by 1 deg is noticed after {w.t:.1f} s, before the first quick tilt")
     WM.FLEX |= asis; w = Toy(pad, lean); L = B.Loop(w, 24.0); rows, plan = flicks(L, lean); r = rises(rows, plan); off = np.abs(rows[:, 3:5] + w.lean).max(); ok = len(plan) == 16 and all(20 < v < 300 for k in r.values() for v in k) and off < 6.5; good &= ok
     print("ok  " if ok else "FAIL", f"flick: 85 % after {r[0][1]:.0f} and {r[1][1]:.0f} ms; goals within {off:.1f} deg of level")
     class Bus:
