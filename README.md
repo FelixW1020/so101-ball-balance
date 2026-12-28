@@ -15,7 +15,7 @@ The wrist camera sees the ball. No training and no GPU: a filter works out where
 | 20:03 right lens number for the camera | **72 s with one ball**, a flick with a finger included (38 s untouched before it, 33 s after) |
 
 - **The pass mark is still open:** 60 s without a drop in 3 of 5 tries, set before the first try.
-- **In progress:** rolling the ball along figures (`feel.py --show`: circle, eight, four corners). Only tried on the pretend arm; the ball stays on but runs more than a second behind, so three of the 22 parts of `check.py` (`show1` to `show3`) still fail.
+- **In progress:** rolling the ball along figures (`feel.py --show`: circle, eight, four corners). Works on the pretend arm, about 1 cm from where the ball should be; not yet tried on the real one.
 - **Later:** bouncing the ball. So far a simulation (`bounce_sim.py`).
 
 What went wrong on the way, and how it was found: [`NOTEBOOK.md`](NOTEBOOK.md). The three that mattered most:

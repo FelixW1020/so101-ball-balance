@@ -29,8 +29,8 @@ import show as show_  # noqa: E402
 import sim  # noqa: E402
 from control import Balancer  # noqa: E402
 
-CALM = dict(spring=2.9, damp=.73, see=14.5, lean=1.9, lead=.04, part=.08, rest=1.4, max_push=6.5, max_rate=50.0, carry=11.0)      # tuned on the joints as they answered on 27 Dec 2026, 18:57 (they overshoot), with a hand carrying the ball in
-SETTLED = dict(spring=2.2, damp=.9, see=9.0, lean=.8)      # from 3 to 5 s after the ball came it changes over to these: the lean is known by then, and quicker steering only answers the camera's noise
+CALM = dict(spring=2.9, damp=.73, see=14.5, lean=1.9, lead=.05, part=.08, rest=1.4, max_push=10.0, max_rate=50.0, carry=11.0)      # tuned on the joints as they answered on 27 Dec 2026, 18:57 (they overshoot), with a hand carrying the ball in
+SETTLED = dict(spring=3.9, damp=.85, see=12.0, lean=.35)      # from 3 to 5 s after the ball came it changes over to these. Firm, but slow to learn: the ball sticks to the rubber, and a quick learner takes that for another lean until the ball shoots off (27 Dec 2026, 20:03)
 STEADY, WAITS = 6.0, 1.8                 # --show: s alone on the paddle before the first figure; cm behind the target from which the figure waits for the ball
 NEAR_HAND = 2.0                          # deg: the most it pushes the ball while a hand is in the picture. What it has learned of the lean comes on top
 DRIFT, STEEP, LIES = 5.0, 24.0, .6                 # deg: how far its idea of the lean may wander from the first guess; steepest tilt from the arm's level (only a last stop: max_push is the limit, counted from the lean, which was 12 deg on 27 Dec 2026 and left no room under 19); cm over the red under which the ball lies on it

@@ -18,7 +18,7 @@ def soft(u):
     u = np.clip(u, 0, 1); return u ** 3 * (10 - 15 * u + 6 * u * u)
 
 
-def circle(t, r=2.8, lap=4.0, laps=3, turn=1):
+def circle(t, r=2.8, lap=3.0, laps=4, turn=1):
     """round and round: spirals out during the first lap's half, and back in at the end"""
     T = lap * laps; a = turn * 2 * np.pi * t / lap; e = r * soft(t / (lap / 2)) * soft((T - t) / (lap / 2)); return np.stack([e * np.cos(a), e * np.sin(a)], -1)
 
@@ -28,7 +28,7 @@ def eight(t, side=3.2, out=1.9, lap=5.0, laps=2):
     T = lap * laps; a = 2 * np.pi * t / lap; e = soft(t / 1.2) * soft((T - t) / 1.2); return np.stack([out * e * np.sin(2 * a), side * e * np.sin(a)], -1)
 
 
-def corners(t, d=2.3, go=1.3, stay=.9):
+def corners(t, d=2.3, go=1.6, stay=.9):
     """four corners, a stop at each"""
     P = np.array([(0, 0), (d, d), (d, -d), (-d, -d), (-d, d), (0, 0)], float); t = np.asarray(t, float); out = np.zeros(t.shape + (2,)) + P[0]
     for i in range(1, len(P)):
@@ -36,7 +36,7 @@ def corners(t, d=2.3, go=1.3, stay=.9):
     return out
 
 
-FIGURES = {"circle": (circle, 12.0), "eight": (eight, 10.0), "corners": (corners, 5 * 2.2), "back": (lambda t: circle(t, turn=-1), 12.0)}        # back: the circle the other way round
+FIGURES = {"circle": (circle, 12.0), "eight": (eight, 10.0), "corners": (corners, 5 * 2.5), "back": (lambda t: circle(t, turn=-1), 12.0)}        # back: the circle the other way round
 
 
 class Show:

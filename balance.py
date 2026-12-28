@@ -138,14 +138,17 @@ class Real:
 
 # How the wrist really answers big, quick goals with the paddle in the jaws (fitted to runs/1227_185738_feel: 0.7 and 0.2 deg rms on the half of the run
 # not fitted to; joints without weight miss by 2.4 and 0.3). A spring (rad/s) with too little damping (1 = none left over), and a top speed (deg/s).
-SPRUNG = dict(joint=((17.0, 25.0), (.47, .95), (215.0, 64.0)), reach=22.0, rub=(.30, .45), stick=(1.65, 1.95), bus=.011, sag=(-1.55, .4), cam=.046, lean=(12.0, 5.3), drag=.015)
+# In small moves they stick more than in that run: friction and springs below are from the calm run 1227_200321_feel (0.13 and 0.10 deg rms). There the ball stuck to the rubber
+# too (grip: deg it takes at rest, and once it rolls), and the paddle leaned more the further out the ball lay (dome: deg per cm; 0.1 to 0.2 in both runs, each time only just clear of 0).
+SPRUNG = dict(joint=((21.0, 28.0), (.62, .85), (215.0, 120.0)), reach=22.0, rub=(.62, .51), stick=(1.34, 1.2), bus=.006, sag=(-1.1, .8), cam=.046, lean=(11.0, 5.3), dome=.17, grip=(.6, .1))
 
 
 class Pretend:
     """The same, made of sim.py's arm and drawn pictures, with its own clock (faster than real time). The ball is put down by a pretend hand."""
     LATE = .118                          # s, the pretend camera's delay: what `measure` should find
 
-    def __init__(self, colour, folder, look=True, seed=0, flip=False, reach=0.0, joint=None, **p):
+    def __init__(self, colour, folder, look=True, seed=0, flip=False, reach=0.0, joint=None, dome=0.0, grip=None, **p):
+        self.dome, self.grip = dome, grip                    # see SPRUNG
         self.joint, self.turn = joint and [np.array(j, float) for j in joint], np.zeros(2)      # joint: see SPRUNG; None: joints without weight, which cannot overshoot
         self.reach, self.rate, self.lift, self.up = reach, 0.0, 0.0, 0.0                    # reach: cm from the wrist's axis to the paddle's middle. A quick tilt throws the ball (27 Dec 2026)
         self.rng = np.random.default_rng(seed); self.p = {k: v[0] for k, v in sim.arms(1, self.rng, **(dict(cam=self.LATE, lost=.01, sag=(-1.2, .5)) | p)).items()}
@@ -173,7 +176,7 @@ class Pretend:
         if self.hand:
             self.x, self.v = self.hand(self.t), np.zeros(2)
         elif self.x is not None:
-            d = ROLL * (self.q + p["lean"]) * (-1 if self.flip else 1); hold = 1.0
+            d = ROLL * (self.q + p["lean"] + self.dome * self.x) * (-1 if self.flip else 1); hold = 1.0
             if self.reach:
                 g = 981 - (self.reach + self.x[0]) * push                                    # the paddle goes down with the far edge
                 if g < 0 or self.up > 0:                     # in the air: nothing steers it
@@ -183,7 +186,7 @@ class Pretend:
                 else:
                     self.lift = 0.0; hold = g / 981
                 d = d * hold + np.array([.6 * (self.reach + self.x[0]) * r * r * (hold > 0), 0])
-            s = np.linalg.norm(self.v); h = ROLL * 57.3 * p["drag"]
+            s = np.linalg.norm(self.v); h = ROLL * (self.grip[1] + (self.grip[0] - self.grip[1]) * np.exp(-(s / 3) ** 2)) if self.grip else ROLL * 57.3 * p["drag"]
             self.v = np.zeros(2) if s < h * dt * 1.5 and np.linalg.norm(d) < h else self.v + (d - h * (self.v / s if s > 1e-6 else d / max(np.linalg.norm(d), 1e-6))) * dt
             self.x = self.x + self.v * dt
             if np.linalg.norm(self.x) > 7.6:

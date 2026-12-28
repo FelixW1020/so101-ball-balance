@@ -112,6 +112,7 @@ class Balancer:
         if ball is not None:
             self.picture(ball, new, age)
         x0, v0, a0 = target if target is not None else (0.0, 0.0, 0.0)
+        x0, v0 = np.asarray(x0) + np.asarray(v0) * g["lead"], np.asarray(v0) + np.asarray(a0) * g["lead"]      # the ball is judged `lead` from now, so the target must be too
         x, v = self.ahead()
         w = (np.asarray(a0) + g["spring"] ** 2 * (x0 - x) + 2 * g["damp"] * g["spring"] * (v0 - v)) / ROLL
         w = w * np.minimum(1, g["max_push"] / np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9)) * self.free() - self.b

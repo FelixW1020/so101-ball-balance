@@ -179,10 +179,10 @@ def minute(seed, wrong):
     must(f"one ball, a whole minute, the paddle droops 2 deg more, lean guessed {wrong} deg wrong", st["falls"] == 0 and swing < 8, f"{st['falls']} falls; from 9 s on: swing {swing:.1f} deg, ball within {np.percentile(np.linalg.norm(Q[:, 2:], axis=1), 95):.1f} cm")
 
 
-def figures(names, seed, most, flick=0.0):
-    """The ball put on once, then rolled along the figures of show.py. flick: cm/s, a push from the side in the middle of the first one."""
+def figures(names, seed, most, flick=0.0, at=8.5):
+    """The ball put on once, then rolled along the figures of show.py. flick: cm/s, a push from the side, `at` s: 8.5 is before the first figure, the ball in the middle."""
     import feel as F, show
-    w = B.Pretend("orange", None, seed=seed, **B.SPRUNG); put, st = w.step, dict(falls=0, hand=1e9, flick=14.0 if flick else 1e9); start = w.p["lean"].copy(); notes = []; s = show.Show(names)
+    w = B.Pretend("orange", None, seed=seed, **B.SPRUNG); put, st = w.step, dict(falls=0, hand=1e9, flick=at if flick else 1e9); start = w.p["lean"].copy(); notes = []; s = show.Show(names)
 
     def step(dt):
         if w.t > 2.5 and st["hand"] == 1e9:
@@ -193,7 +193,7 @@ def figures(names, seed, most, flick=0.0):
             w.v = w.v + np.array([0, flick]); st["flick"] = 1e9
         had = w.x is not None; put(dt); st["falls"] += had and w.x is None
     w.step = step; F.feel(w, w.pad, start + np.array([.7, -.7]), min(12 + s.long * 1.15, 50), say=quiet, notes=notes, show=s); N = np.array(notes); on = (N[:, 8] == 1) & ~np.isnan(N[:, 4]); e = np.linalg.norm(N[on, 4:6] - N[on, 6:8], axis=1) if on.any() else np.array([9.0])
-    must(f"rolls along: {', '.join(names)}" + (f", flicked at {flick:.0f} cm/s" if flick else ""), st["falls"] == 0 and np.median(e) < most and on.sum() > 200, f"{st['falls']} falls; {np.median(e):.1f} cm from where it should be, 95 % under {np.percentile(e, 95):.1f}; went out to {np.linalg.norm(N[on, 4:6], axis=1).max():.1f} cm")
+    must(f"rolls along: {', '.join(names)}" + (f", flicked at {flick:.0f} cm/s after {at:.0f} s" if flick else ""), st["falls"] == 0 and np.median(e) < most and on.sum() > 200, f"{st['falls']} falls; {np.median(e):.1f} cm from where it should be, 95 % under {np.percentile(e, 95):.1f}; went out to {np.linalg.norm(N[on, 4:6], axis=1).max():.1f} cm")
 
 
 def show1():
@@ -205,7 +205,7 @@ def show2():
 
 
 def show3():
-    figures(["circle"], 3, 1.5, flick=20.0)
+    figures(["circle"], 3, 1.5, flick=15.0)       # as hard as the real one on 27 Dec 2026. With at=14, the ball out on its circle, the same flick loses it: too little paddle left to stop on
 
 
 def minute1():

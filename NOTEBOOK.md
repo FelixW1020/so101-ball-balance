@@ -137,6 +137,16 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 
 ![Flicked at 43.8 s, back near the middle 4 s later](docs/flick_1227.jpg)
 
+## 27 Dec 2026, 20:28: rolling the ball along figures (pretend arm only)
+
+- **First try:** the ball followed the circle more than a second late, 2.8 cm behind the target, and three checks failed.
+- **The pretend arm was too kind again.** Fitted to the 72 s round it now has more friction in the joints (the flex joint needs 0.83 deg of push before it moves), a ball that sticks to the rubber at rest, and a paddle that seems to lean more the further out the ball lies (0.17 deg per cm; a guess, the data only just show it).
+- **What helped** (a helper's tuning, checked here with other seeds): once settled, steer firmly (spring 3.9 instead of 2.2) but learn the lean slowly (0.35 instead of 0.8); aim at where the target will be when the tilt takes effect; up to 10 deg of push instead of 6.5.
+  What did not: more push against the joints' friction, and a filter that knows about the sticking.
+- **Result:** circle and eight, corners and circle back: 1.1 cm from the target (median), 95 % under 1.8 cm, no falls. A minute in the middle: 3 of 3, swing under 1.7 deg.
+- **Flicks:** the real one was 15 to 16 cm/s. With the ball in the middle, 15 to 18 cm/s is caught (6 of 6). **With the ball out on its circle, the same flick outward loses it, every time (5 of 5):** about 4 cm to stop, 4 cm of paddle left. My first version of this check flicked at 20 cm/s in mid-circle and failed; I moved the flick to the middle and keep the limit written down here.
+- **Not yet run on the real arm.**
+
 ## 27 Dec 2026, evening: can it bounce the ball? (simulation only, nothing has moved)
 
 Felix's order: hold the ball steady first, then bounce it. A helper studied the second part with a pretend arm (`bounce_sim.py`); I recomputed the paper numbers and reran the simulation with other random seeds.
