@@ -73,8 +73,8 @@ class Wrist:
 
 class Bouncer:
     def __init__(self, pad, lean, height=6.0, e0=.80, cam_delay=.046, margin=.012, tilt_only=False, strokes=None, still=1, lean_sd=1.5, soft=1.0, max_tilt=5.0,
-                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False, room=6.0):
-        """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. room: deg the learned lean may move away from it. strokes: how many active hits, then settle (None: go on).
+                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False, room=6.0, servo=False, plan=None, grow=9.0, dull=0.0):
+        """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. room: deg the learned lean may move away from it. dull: the paddle gives back less of a faster ball: bounciness = e0 - dull * (speed - 100 cm/s). grow: a stroke has at most this many times the speed that keeps the ball at its present height: low hops leave the wrist too little time for more. servo: plan the strokes on the wrist model (swing.py), which knows how quickly the motor can speed up. strokes: how many active hits, then settle (None: go on).
         still: first hits with a still paddle, tilt only.
         margin: s added to the camera's delay: on the pretend arm a camera 15 ms later than believed costs a fifth of the balls, one 15 ms earlier none. soft: under 1 = gentler strokes and tilts. max_tilt: deg spent on steering. grip: how much of its
         sideways speed the ball swaps with its spin at a hit. ease: cm/s2 of the paddle at the hit; minus = already slowing, which steadies the height."""
@@ -82,7 +82,7 @@ class Bouncer:
         n = np.cross(pad.fwd, pad.left); n = -n if n[1] > 0 else n; self.up = [float(v) for v in n]
         self.height, self.e0, self.delay, self.delay0, self.tilt_only, self.strokes, self.still = height, e0, cam_delay + margin, cam_delay + margin, tilt_only, strokes, still
         self.soft, self.max_tilt, self.a, self.dome, self.reach, self.ease, self.ahead, self.part, self.learn, self.freeze = soft, max_tilt, grip, dome * D, reach, ease, lead, part, learn, freeze
-        self.trust, self.room = trust, room * D; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
+        self.servo, self.swing, self.side, self.aimed, self.dull, self.grow, self.how = servo, None, None, None, dull, grow, plan or {}; self.trust, self.room = trust, room * D; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
         self.joints = (flex, roll); self.sum = [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
@@ -121,7 +121,7 @@ class Bouncer:
 
     def again(self):
         """ready for the next ball; keeps what it learned about the lean"""
-        self.phase, self.why, self.ball, self.now, self.next, self.hits, self.active, self.done, self.apex, self.tops = "wait", "", None, None, None, 0, 0, 0, 0.0, []; self.shots.clear(); self.plan = self.judge = None; self.e0 = self.e
+        self.phase, self.why, self.ball, self.now, self.next, self.hits, self.active, self.done, self.apex, self.tops = "wait", "", None, None, None, 0, 0, 0, 0.0, []; self.shots.clear(); self.plan = self.judge = self.aimed = None; self.e0 = self.e
         if self.room < 6 * D:                                 # the lean was measured: what one ball taught is not carried over to the next
             self.believed = list(self.first)
 
@@ -148,12 +148,12 @@ class Bouncer:
 
     def hit(self, s):
         x, y, z, X, Y, Z, t = s; lean = x[3], y[3]; end = self.past[-1][0]; hi = min(t + .015, end); lo = hi - .03; q = self.was(t); h, P, R = self.plate(q, x[0], y[0], lean)
-        w = (self.plate(self.was(hi), x[0], y[0], lean)[0] - self.plate(self.was(lo), x[0], y[0], lean)[0]) / .03; e, a = z[2], self.a; vr = max(w - z[1], 0.0); k = (1 + e - a) * vr; m = 1.5 * a * vr; new = []
+        w = (self.plate(self.was(hi), x[0], y[0], lean)[0] - self.plate(self.was(lo), x[0], y[0], lean)[0]) / .03; e, a = z[2], self.a; vr = max(w - z[1], 0.0); e = min(max(e - self.dull * (vr - 100), .3), .95); k = (1 + e - a) * vr; m = 1.5 * a * vr; new = []
         for v, tilt in ((x, P), (y, R)):                      # v[3] is already in the tilt
             new.append([v[0], (1 - a) * v[1] + a * v[2] + k * tilt, 1.5 * a * v[1] + (1 - 1.5 * a) * v[2] + m * tilt, v[3]])
         if X is not None:
             M = np.array([[1, 0, 0, 0], [k * self.dome, 1 - a, a, k], [m * self.dome, 1.5 * a, 1 - 1.5 * a, m], [0, 0, 0, 1.0]]); q_ = np.diag([0, (k * .5 * D + .5) ** 2, (m * .5 * D + 1) ** 2, 0]); X, Y = M @ X @ M.T + q_, M @ Y @ M.T + q_
-            M = np.array([[1, 0, 0, 0], [0, -e, vr, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]); Z = M @ Z @ M.T + np.diag([.01, (vr * .03 + 1.5) ** 2, 0, 0])
+            M = np.array([[1, 0, 0, 0], [0, -e + self.dull * vr, vr, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]); Z = M @ Z @ M.T + np.diag([.01, (vr * .03 + 1.5) ** 2, 0, 0])
         return [new[0], new[1], [h, w + e * vr, *z[2:]], X, Y, Z, t]
 
     def on(self, s, to):
@@ -231,7 +231,11 @@ class Bouncer:
     def tick(self, t, tilt, pic=None):
         f, r = float(tilt[0]), float(tilt[1]); self.past.append((t, f, r)); dt = .01 if self.t is None else max(t - self.t, 1e-3); first = self.t is None; self.t = t
         if first:
+            if self.servo:
+                import swing; self.swing, self.side = swing.Swing(f, step=STEP, room=ROOM, **self.how), swing.Follower(swing.WM.ROLL, r, 0.0)
             self.wrist, self.sent = Wrist(self.joints[0], f), deque(maxlen=2); self.goal, self.ref, self.began, self.seen = [f, r], [(f, 0.0, 0.0), (r, 0.0, 0.0)], t, t
+        elif self.servo:
+            self.swing.seen(self.goal[0], f, dt); self.side.seen(self.goal[1], r, dt)
         if pic is not None:
             self.picture(pic)
         if self.phase in ("join", "bounce") or self.phase == "settle" and self.steer:
@@ -262,20 +266,25 @@ class Bouncer:
             return self.settle(f"{z[0] + z[1] ** 2 / 2 / G:.0f} cm high", False)
         if self.phase == "join" and (self.done >= self.still and self.proof or self.trust and hits >= self.still):                                              # a picture has shown the ball after its first hit: it does fly by itself
             self.phase = "bounce"
-        lean = x[3], y[3]; want = (2 * G * self.height) ** .5; e, a = z[2], self.a; go = not self.tilt_only and hits >= self.still and self.phase == "bounce" and not self.hand; zh = 0.0
+        lean = x[3], y[3]; want = (2 * G * self.height) ** .5; e, a = z[2], self.a; e0 = e; go = not self.tilt_only and hits >= self.still and self.phase == "bounce" and not self.hand; zh = 0.0
         K = self.K[min(max(round(self.apex if not go and self.apex else self.height), 1), 12), round(e, 1)][go]
         for _ in range(2):
             tau = (z[1] + math.sqrt(max(z[1] ** 2 + 2 * G * (z[0] - zh), 1.0))) / G; vin = G * tau - z[1]; hx, hy = x[0] + x[1] * tau, y[0] + y[1] * tau
             tx, ty = (min(max(-(K[0] * h + K[1] * v[1] + K[2] * v[2]) / D, -self.max_tilt), self.max_tilt) for h, v in ((hx, x), (hy, y)))
             qf, qr = tx - (lean[0] + self.dome * hx) / D, ty - (lean[1] + self.dome * hy) / D; zh = self.plate((qf, qr), hx, hy, lean)[0]
         self.next = (t + tau, hx, hy); self.learned(t)
+        for _ in range(3 if self.dull and go else 0):         # the faster it lands, the less it gives back
+            e = min(max(e0 - self.dull * (vin + max(self.firm * (want - e * vin) / (1 + e) + (1 - self.firm) * want * (1 - e) / (1 + e), 0.0) - 100), .3), .95)
         if math.hypot(hx, hy) > FAR + 1:
             return self.settle(f"the ball is leaving: next hit {hx:+.1f} forward, {hy:+.1f} left", False)
-        w = min(max(self.firm * (want - e * vin) / (1 + e) + (1 - self.firm) * want * (1 - e) / (1 + e), 1.0), 30.0) * min(self.soft, 1.0) if go else 0.0; acc = self.ease if go else 0.0
+        w = min(max(self.firm * (want - e * vin) / (1 + e) + (1 - self.firm) * want * (1 - e) / (1 + e), 1.0), 30.0) * min(self.soft, 1.0) if go else 0.0; acc = self.ease if go else 0.0; w = min(w, self.grow * vin * (1 - e) / (1 + e))
         ta = t + self.ahead; left = t + tau - ta
         if left > self.freeze:
             up = self.reach * D; k = [self.at(i, ta) for i in (0, 1)]; able = [self.pull * (joint[0] * self.wrist.scale[0]) ** 2 for joint in self.joints]      # deg/s2 the joints can do: no goal beyond what fits into the time left
             qf, qr = (min(max(q, a[0] + a[1] * left / 2 - m * left ** 2 / 5.8), a[0] + a[1] * left / 2 + m * left ** 2 / 5.8) for q, a, m in zip((qf, qr), k, able)); w = min(w, max(able[0] * left / 4 * up, 0.0))
+            if self.servo and go:
+                new = self.aimed is None or self.aimed[1] != hits; vn = w + e * (vin + w); en = min(max(e0 - self.dull * (vn * 1.12 - 100), .3), .95); wn = min(max(self.firm * (want - en * vn) / (1 + en) + (1 - self.firm) * want * (1 - en) / (1 + en), 1.0), 30.0, self.grow * vn * (1 - en) / (1 + en)); lv = self.level()[0]
+                self.swing.aim(qf, -w / up, tau, lv, self.goal[0], new, (lv, -wn / up, min(max(2 * vn / G, .1), .33))); self.aimed = t, hits
             self.plan = [stroke(*k[0], qf + self.off[0], -w / up + self.short * go, -acc / up, left), stroke(*k[1], qr + self.off[1], 0.0, 0.0, left)]; self.ends = t + tau; self.starts = ta; self.used = (self.short * go, *self.off, go)
 
     def learned(self, t):
@@ -311,7 +320,12 @@ class Bouncer:
             if self.t - self.began > .02 and abs(p - old) > most * dt:                                      # the plan stays at 70 % of FASTEST: the joint overshoots
                 p = old + math.copysign(most * dt, p - old); v = math.copysign(min(abs(v), most), v)
             refs.append((p, v, a)); was = self.refs[-1][i + 1] * .8 + self.refs[-2][i + 1] * .2 if len(self.refs) > 2 else q; err = was - q; self.sum[i] = min(max(self.sum[i] + self.learn * err * dt, -3.0), 3.0)
-            g = p + 2 * z / w * v + a / w ** 2 + rub * math.tanh(v / 6) + self.part * err + self.sum[i]
+            if self.servo:
+                j = (self.swing.f, self.side)[i].j; g = p + j.lag * v + j.rub * math.tanh(v / 4) - j.home
+                if i == 0 and self.aimed and self.phase == "bounce" and self.used and self.used[3] and self.aimed[1] == self.hits:
+                    g = self.swing.goal(t - self.aimed[0])
+            else:
+                g = p + 2 * z / w * v + a / w ** 2 + rub * math.tanh(v / 6) + self.part * err + self.sum[i]
             near = max(ROOM, abs(q - lev[i]))                                                               # on the way to level from further out it may be further out
             g = min(max(g, lev[i] - near), lev[i] + near); g = min(max(g, self.goal[i] - STEP), self.goal[i] + STEP); out.append(g)
         self.ref = refs; self.refs.append((t + self.ahead, refs[0][0], refs[1][0])); self.goal = out; self.sent.append(out[0]); return tuple(out)

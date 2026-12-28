@@ -263,6 +263,17 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - So the elbow is dropped: weaker, stickier and later where it counts.
 - What the comparison shows about the wrist: a stroke planned 220 ms ahead comes on time and at full speed. With the ball it had 70 to 200 ms. The wrist is good enough once the ball bounces in a rhythm it can plan for; the start is what fails.
 
+## 27 Dec 2026, late: why the bouncing fails, now with a wrist that fails the same way
+
+- **Correction to 21:51.** The motors' acceleration limit is real. `Acceleration` = 0 changed nothing because a second setting, `Maximum_Acceleration`, stands at 254 on all six motors (read from the arm, nothing written). 254 = 2232 deg/s2.
+- `wrist_model.py` (fitted to eight rounds, checked on four others): 6 ms delay, that limit, a lag of 26 ms (flex) and 54 ms (roll), friction, and the arm giving way a little. On the two ball and tilt rounds it had not seen, the paddle's upward speed at the hits is 1.6 and 3.6 cm/s off, the older models 6 to 10.
+- With this wrist in the simulation, the program of 21:58 keeps the ball going for 4 s in 4 % of the tries. With the older wrist it was 75 %: that is why it looked ready and was not.
+- Bounciness depends on the speed: 40 landings on the still paddle give .69 at 110 cm/s and .76 at 80 cm/s.
+- Drift of the first hop: the lean was learned anew from ball to ball and went up to 6 deg wrong. It now stays within 1 deg of what the depth camera measured and starts afresh with every ball.
+- `swing.py` (option `servo` of the Bouncer, not yet used on the arm): tries 600 strokes on the wrist model at every tick, two hits ahead. First strokes come within .5 deg and 4 cm/s in the simulation. A round lasts 8 hits instead of 5, but none of 12 lasts 4 s.
+- What would help, 12 tries each, share still going after 4 s: as it is 0 %; bounciness .76: 8 %, .81: 33 to 75 %, .86: 58 to 75 %; acceleration limit doubled 25 %, nearly gone 58 %; a stiffer wrist motor 17 %. Dropping from higher did not help.
+- So: first a bouncier surface.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

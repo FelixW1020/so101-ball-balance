@@ -11,14 +11,16 @@ import numpy as np  # noqa: E402
 import see  # noqa: E402
 import bounce as BB  # noqa: E402
 from bounce import Bouncer, D, G  # noqa: E402
+import wrist_model as WM  # noqa: E402
 
 d = json.load(open(P + "/shape.json")); SH = see.Shape(*(d[k] for k in "fabe")); POSE = d["pose"]
 NORMAL = dict(e=(.75, .85), e_sc=.02, lean_off=1.0, lean_sd=1.0, slow=1.0, model=.1, rub=1.0, cam=0.0, camj=.003, size=.015, bias=.01, px=.4, lens=1.0, lost=.03, give=1.0, grip=(.4, .7), kick=.3, dome=.1, creep=.5, off=1.5, drop=(5, 10), push=4.0, need=0.0, dead=.008)
 WORSE = NORMAL | dict(e=(.70, .90), e_sc=.03, lean_off=2.0, slow=.7, rub=1.4, cam=.015, size=.03, lens=1.1, lost=.10, give=3.0, dome=.17, off=2.0)
 LATE = dict(joints=((37.0, 1.19, .25, -1.4, 1.3, 215.0), (70.0, 1.95, .47, .4, 1.3, 215.0)), dead=.045)      # measured with quick tilts, 27 Dec 2026 (juggle.py flick); forward/back lies between 30 and 55 ms
 SERVO = dict(acc=2232.0, joints=((23.0, .48, .8, -1.1, 1.3, 215.0), (52.0, 1.7, .3, .55, 1.3, 120.0)), dead=.015)      # the motor plans its own way to each goal, never quicker than its setting (254 = 2232 deg/s2): fits the logs of 27 Dec 2026
+REAL = dict(wrist=True, dead=0.0)       # the wrist as fitted to all rounds of 27 Dec 2026 and checked on four others (wrist_model.py)
 SOFT = NORMAL | dict(e=(.65, .72))        # measured 27 Dec 2026 with the paddle not braced: .67
-CASES = dict(soft=SOFT, soft2=SOFT | dict(give=2.7), braced=SOFT | dict(give=1.7), late=SOFT | dict(give=1.7) | LATE, servo=SOFT | dict(give=1.7) | SERVO, servofree=SOFT | dict(give=1.7) | SERVO | dict(acc=1e6), softworse=WORSE | dict(e=(.62, .75)), normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
+CASES = dict(soft=SOFT, soft2=SOFT | dict(give=2.7), braced=SOFT | dict(give=1.7), late=SOFT | dict(give=1.7) | LATE, real=SOFT | dict(give=1.7, drop=(8, 10), e=(.68, .74), dull=.002) | REAL, realhigh=SOFT | dict(give=1.7, drop=(13, 15), e=(.68, .74), dull=.002) | REAL, realtop=SOFT | dict(give=1.7, drop=(18, 20), e=(.68, .74), dull=.002) | REAL, realfree=SOFT | dict(give=1.7, drop=(8, 10)) | REAL | dict(cap=1e5), near=SOFT | dict(give=1.7, drop=(8, 10), at=(-2.5, .5)) | REAL, servo=SOFT | dict(give=1.7) | SERVO, servofree=SOFT | dict(give=1.7) | SERVO | dict(acc=1e6), softworse=WORSE | dict(e=(.62, .75)), normal=NORMAL, worse=WORSE, whole=NORMAL | dict(need=1.0), off3=NORMAL | dict(off=-3.0), worsewhole=WORSE | dict(need=1.0))
 CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
@@ -39,11 +41,13 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
     for w, z, rub, sag, brk, top in c.get("joints", ((21.0, .62, .62, -1.1, 1.34, 215.0), (28.0, .85, .51, .8, 1.2, 120.0))):
         joint.append([w * c["slow"] * U(1 - c["model"], 1 + c["model"]), z * U(.8, 1.2), rub * c["rub"] * U(.8, 1.2), sag + U(-.3, .3), brk, top])
     e0, grip, give = U(*c["e"]), U(*c["grip"]), U(.5, 1) * c["give"]; wn = math.sqrt(9.81 / (.10 * max(give, .15) * D)); late = .046 + c["cam"] + U(-1, 1) * c["camj"]; bias = 1 + float(g.normal(0, c["bias"])); creep = U(0, 1) * c["creep"] / 60
-    q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); way, wayv = list(q), [0.0, 0.0]; dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
+    q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); way, wayv = list(q), [0.0, 0.0]; J = WM.Wrist(*q, home=[U(*h) for h in WM.HOMES], cap=c.get("cap", WM.CAP)).joints if c.get("wrist") else None; dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
     r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); X = np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])]); V = np.zeros(3); s = np.zeros(2); hand = U(1.0, 1.4); free = False; f0 = -lean[0]
     dt = .001; t = 0.0; nextpic = U(0, 1 / 30); pics = []; hits = 0; why = "still going"; told = 0.0; ticks = []; wo = vo = 0.0; tops = []; near = []; hitw = []; peak = 0.0; t0 = hand; nt = 0; wrong = []; hurry = 0.0; lastu = list(q)
     zp = lambda x, y: -22.035 * (q[0] - f0) * D - 8 * dyn * D - x * (q[0] + lean[0] + c["dome"] * x + creep * t + dyn) * D - y * (q[1] + lean[1] + c["dome"] * y) * D
     i = -1; begun = hand; over = None
+    if "at" in c:
+        X[:2] = np.array(c["at"]) + g.normal(0, .5, 2)
     def fresh():
         r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); return np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])])
     while True:
@@ -59,6 +63,8 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
             goals.pop(0)
         u = goals[0][1:] if goals[0][0] <= t - c["dead"] else u
         for k in (0, 1):
+            if J:
+                q[k] = J[k].step(u[k]); v[k] = J[k].speed; continue
             w, z, rub, sag, brk, top = joint[k]; to = u[k]
             if "acc" in c:
                 d = to - way[k]; m = c["acc"] * dt; wayv[k] += min(max(math.copysign(math.sqrt(2 * c["acc"] * abs(d)), d) - wayv[k], -m), m); wayv[k] = d / dt if abs(wayv[k] * dt) > abs(d) and abs(d) < .02 or c["acc"] > 1e5 else wayv[k]; way[k] += wayv[k] * dt; to = way[k]
@@ -72,7 +78,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, **kw):
         else:
             X += V * dt; V[2] -= G * dt; h = zp(X[0], X[1])
             if X[2] < h:
-                hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - .0002 * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
+                hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - c.get("dull", .0002) * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
                 th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3
                 tops.append(V[2] ** 2 / 2 / G); near.append((t, X[0], X[1])); hitw.append((w0, *(th / D)))
                 if b.next and trace is None and hits > 2:
