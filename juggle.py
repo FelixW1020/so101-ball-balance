@@ -42,9 +42,9 @@ def swing(b, t, speed):
     b.plan = [stroke(*k[0], lev[0], -speed / up, -b.ease / up, WIND), stroke(*k[1], lev[1], 0.0, 0.0, WIND)]; b.starts, b.ends, b.aim, b.used = ta, ta + WIND, (99.0, 99.0), None
 
 
-def play(world, b, step, seconds, L, say=print):
+def play(world, b, step, seconds, L, say=print, out=None):
     """-> what happened: for `swing` the planned ends and speeds, otherwise one entry per ball"""
-    out, t0, notes = [], world.now(), []; over = None; heard = None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
+    out = [] if out is None else out; t0, notes = world.now(), []; over = None; heard = None; todo = list(SPEEDS) if step == "swing" else None; at = 2.5
 
     def decide(k, t, tilt, pic):
         nonlocal over, at, heard
@@ -175,7 +175,8 @@ def main(a):
         else:
             import drops
             mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle.")
-        out = play(world, b, step, seconds, L) if step != "flick" else []
+        if step != "flick":
+            play(world, b, step, seconds, L, out=out)              # filled as it goes: a round stopped by hand keeps its balls
         if step == "swing":
             time.sleep(.5); after = F.deep(world.tilt()); print("lean before", np.round(lean, 1), "after", None if after is None else np.round(after, 1))
         world.speak("Thank you.")

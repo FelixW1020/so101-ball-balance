@@ -229,6 +229,15 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - The price: a ball waved about by hand sets off a stroke in 47 % of the tries (20 % before); the paddle gets no faster by it (39 cm/s at most). So: hold the ball still, let go, hand away.
 - The pretend arm in `juggle.py test` has the measured wrist now. Its flick check failed at 220 ms against a bound of 200 that was made for the quick pretend wrist; the bound is 300 now.
 
+## 27 Dec 2026, 21:58: one stroke for each ball, on the arm: it swings, but too late
+
+- First round (21:56): 45 s and no ball dropped, the cue was probably not heard (Mac volume at 19 %). Second round: nine balls in 62 s, all nine noticed, a stroke started for eight; the ninth came down 9 cm off the middle and was rightly left alone.
+- No stroke is confirmed at the right moment. In six the paddle was fastest 39 to 80 ms after the counted hit (at the hit: -5 to +17 cm/s, in four of them sinking); in two no upward stroke is to be seen in the log.
+- Why: a stroke dips first and then goes up, so that the paddle is level at the hit. The real wrist turns round 60 to 80 ms after its goal does; the plan counted on 48 ms, and from the moment the ball is noticed to the hit there are only 70 to 200 ms.
+- Tried in simulation with a delay of 60 ms, 16 tries each: as tonight 31 % still going after 4 s; dropped from 14 to 16 cm 44 %, from 22 to 25 cm 12 %; paddle waiting 2 to 5 deg dipped 50, 31, 19, 6 %; counting on 62 ms 44 %. None is clearly better than the others; the dip was taken out again.
+- The simulation is still kinder than the arm (31 % against none of eight). Next: fit the forward/back joint to all of tonight's logs, check it on a round it has not seen, and only then change the controller. Worth a look too: lifting the paddle with the shoulder or elbow, which need not tilt it, and a stiffer wrist setting.
+- Mended: a round stopped by hand lost its list of balls.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
