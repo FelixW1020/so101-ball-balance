@@ -69,7 +69,8 @@ def library():
 
 
 def settings(kind="beat"):
-    return json.loads(FILE.read_text())[kind]
+    """found by try_rhythm.py; for another hand than that of 28 Dec 2026 its own ones, if `try_rhythm.py fit` has found better ones"""
+    own = HERE / "hand.json"; return json.loads(own.read_text()).get("settings", {}).get(kind) or json.loads(FILE.read_text())[kind] if own.exists() else json.loads(FILE.read_text())[kind]
 
 
 class Rhythm:

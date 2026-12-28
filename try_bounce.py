@@ -26,8 +26,9 @@ CASES.update(nowslips=CASES["now"] | dict(hand="slips"), nowfits=CASES["now"] | 
 CASES.update(nowdull=CASES["now"] | dict(e=(.59, .64)), nowlively=CASES["now"] | dict(e=(.71, .77)), now32=CASES["now"] | dict(stiff=1.0), now48=CASES["now"] | dict(stiff=1.5), nowtick=CASES["now"] | dict(tick=18), nowkick=CASES["now"] | dict(kick=.8, e_sc=.05), nowlean=CASES["now"] | dict(lean_err=1.5) if "lean_err" in CASES["now"] else CASES["now"], nowcareful=CASES["now"] | dict(side=3.0, place=((0.0, 1.2), (0.0, 1.2))), nowwild=CASES["now"] | dict(side=11.0, place=((-1.8, 2.2), (-1.0, 2.2))), nowlever=CASES["now"] | dict(lever=.15), nowshort=CASES["now"] | dict(lever=-.15))
 CASES.update({n: CASES["now"] | dict(times=t) for n, t in dict(nowfirm=dict(kn=1.35, kp=1.35), nowloose=dict(kn=.7, kp=.7), nowstrong=dict(F=1.5, k2=1.5), nowweak=dict(F=.7, k2=.7), nowtight=dict(kn=2.0, kp=2.0, F=2.0, k2=2.0), nowcalm=dict(c=3.0)).items()})      # another hand than believed, as after a turn of the screws
 CASES.update(film=CASES["now"] | dict(hand="film"))
-CASES.update({f"now{a}": CASES["now"] | dict(drop=(a, b)) for a, b in ((10, 14), (15, 20), (18, 25))})
+CASES.update({f"now{a}": CASES["now"] | dict(drop=(a, b)) for a, b in ((10, 14), (15, 20), (17, 23))})
 CASES.update(high=NORMAL | dict(drop=(8, 10)), worsehigh=WORSE | dict(drop=(8, 10)))
+CASES.update({f"{n}_film": CASES[n] | dict(hand="film") for n in ("now", "now10", "now17", "nowdull", "nowkick", "nowwild")})
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
 

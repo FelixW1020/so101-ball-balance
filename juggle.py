@@ -11,7 +11,7 @@
     $PY juggle.py go    --i-may-move-the-arm      # until it falls
     --way beat | swing | still  (with air or go)  # the way of 28 Dec 2026 (rhythm.py): the paddle swings in the hand's own rhythm and the ball is met in step with it
                       beat: it swings already, and ticks say when to let go: tick, tick, tick, TOCK. Ball 8 to 11 cm up, let go on the high one
-                      swing: it swings, no ticks: let go when you like, 10 to 14 cm up.      still: it waits still: 15 to 20 cm up
+                      swing: it swings, no ticks: let go when you like, 10 to 14 cm up.      still: it waits still: about 20 cm up, a spread hand
                       First `air --way beat` (no ball), then hand.py on that round: does the hand move as believed? Always with --stiff 64
     options: [--seconds 60] [--height 6.5] [--e .68] (how bouncy, from drops.py) [--quick-wrist] (see quick()) [--old] (without looking ahead) [--stiff 64] (the wrist motor's stiffness for this round; put back to 32 afterwards)
     $PY juggle.py test                            # on a pretend arm
@@ -293,7 +293,7 @@ def main(a):
                 raise B.Stop("the wrist motor keeps its stiffness")
         if way:
             b = Bouncer(pad, lean, cam_delay=B.facts()["cam_delay"], **ways(way) | dict(e0=float(np.clip(opt("--e", .67), .55, .92)))); import rhythm; rhythm.library()
-        b = b or Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5 if "--old" in a or step == "swing" else HEIGHT), 3, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .66), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0, **(dict(dull=b.dull, high=dict(beat=9.5, swing=12.0, still=17.0)[way], first=6.0) if way else {})) if step == "air" else None
+        b = b or Bouncer(pad, lean, height=float(np.clip(opt("--height", 6.5 if "--old" in a or step == "swing" else HEIGHT), 3, 9)), cam_delay=B.facts()["cam_delay"], **(REAL if "--old" in a or step == "swing" else PLANNED) | dict(e0=float(np.clip(opt("--e", .68 if "--old" in a else .66), .55, .92))) | STEPS.get(step, {})); air = Air(pad, lean, e=b.e0, **(dict(dull=b.dull, high=dict(beat=9.5, swing=12.0, still=20.0)[way], first=6.0) if way else {})) if step == "air" else None
         if "--quick-wrist" in a:
             fast = True
             if not quick(world.arm.bus, True):
@@ -321,9 +321,9 @@ def main(a):
             world.speak("The paddle plays with a ball that is not there. Hands away.")
         else:
             import drops
-            mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 3), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle." if not way else "Hands away. The paddle waits still. Drop from two fists high." if way == "still" else "Hands away. The paddle starts to swing. Wait for the bell" + (", then let go on a high tick." if way == "beat" else ", then drop the ball."))
+            mic = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "avfoundation", "-i", f":{drops.MIC}", "-t", str(seconds + 9), "-ac", "1", str(folder / "sound.wav")], stdin=subprocess.DEVNULL, stderr=(folder / "sound.txt").open("w")); world.speak("Ready. Drop the ball on the middle." if not way else "Hands away. The paddle waits still. Drop from a spread hand high." if way == "still" else "Hands away. The paddle starts to swing. Wait for the bell" + (", then let go on a high tick." if way == "beat" else ", then drop the ball."))
         if way:
-            time.sleep(4.0)                                    # until it is said
+            time.sleep(5.8 if step == "go" and way != "still" else 4.2)      # until it is said: the ticks must not begin over the voice
         if way == "beat":
             import beat
             ticks = beat.Ticks(folder, 4 / b.how["f"], seconds + 6)
@@ -369,6 +369,8 @@ def main(a):
                 c = print("the film could not be judged:", repr(e))
             # does the hand move as believed? If the film says otherwise, that is used from now on
             if c:
+                if hand.current():
+                    print(f"Another hand than that of 28 Dec 2026. Before a ball: $PY try_rhythm.py fit {way}      # 5 minutes, without the arm")
                 print("With this hand, on the pretend arm:", flush=True); subprocess.run([sys.executable, str(B.HERE / "try_rhythm.py"), way, "150", "case=film"])
 
 
@@ -441,7 +443,7 @@ def test(quiet=True):
         want = dict(tilt=0, one=1, three=3).get(step, 99); ok = least <= np.median(H) <= most and max(S, default=0) <= want and jump <= 2.01 and far < 9.5; good &= ok
         print("ok  " if ok else "FAIL", f"{step}: hits {H}, strokes {S}; goals within {far:.1f} deg of level, {jump:.1f} deg a tick at most")
     asis = dict(WM.FLEX)
-    for way, step, high, least in (("beat", "go", (8.5, 10.5), 20), ("swing", "go", (10, 14), 5), ("still", "go", (15, 20), 10), ("beat", "air", (9, 9), 20)):      # in step with the hand's own swing, on an arm whose hand hangs on the play seen in the film
+    for way, step, high, least in (("beat", "go", (8.5, 10.5), 20), ("swing", "go", (10, 14), 5), ("still", "go", (17, 23), 10), ("beat", "air", (9, 9), 20)):      # in step with the hand's own swing, on an arm whose hand hangs on the play seen in the film
         H, late, far, jump, slow, why = [], [], 0, 0, [], []; WM.FLEX |= dict(lag=asis["lag"] / 2, rub=asis["rub"] / 2)
         for seed in range(3):
             w = Toy(pad, lean, seed, .67, True, hand={}, high=high); L = B.Loop(w, 24.0); b = Bouncer(pad, (9.6, 5.0), **ways(way)); timing = w.timing = Timing(b, .7, 4 / b.how["f"], seed) if way == "beat" else None; w.free = 1e9 if step == "air" else 5.0; tick = b.tick

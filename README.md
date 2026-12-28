@@ -52,8 +52,11 @@ Fold the arm between rounds: holding the paddle heats the elbow, and nothing wat
 - `show.py`: the figures
 - `depth.py`: reads the Orbbec Astra depth camera on a Mac and measures how the paddle leans
 - `balance.py`: the pretend arm, and the older, step by step way (`measure`, `calibrate`, `tilt`, `go`)
-- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, tilt only, one stroke, three, until it falls (run on the arm up to one stroke; the strokes come too late). `flick`: quick tilts that show how late the wrist is
+- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, a made-up ball, tilt only, one stroke, until it falls. `--way beat`, `still` or `swing`: the three ways of `rhythm.py` to begin
+- `rhythm.py`, `rhythm.c`: the paddle keeps swinging and the ball lands in step with it. Every tick the next three hits are planned together, with the motor's own path and the hidden play behind the wrist in the plan. 10 in a row in simulation, not yet tried on the arm
+- `beat.py`: ticks that say when to let go of the ball. `hand.py`: reads from the wrist camera's film whether the hand moves as believed
+- `try_rhythm.py`, `try_bounce.py`: how many of a few hundred balls make 10 in a row on the pretend arm, with one thing worse than expected at a time; finds the settings (`rhythm.json`)
 - `drops.py`: first step towards bouncing: drop the ball on the still paddle, measures how bouncy it is (sound) and how well the camera follows it
-- `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one); works on the pretend arm, not yet on the real one. `try_bounce.py`, `try_phases.py`: those tries
+- `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one). `try_phases.py`, `ahead.py`: earlier tries
 - `bounce_sim.py`: a study of bouncing the ball, simulation only
 - `check.py`: the whole chain without the arm, and faults that must be caught

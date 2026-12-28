@@ -375,6 +375,30 @@ What had to be found out on the way:
 **Wrong turns.** (1) A second pretend arm failed with every new way; its hidden play was switched off by an empty list, so the program compensated for something that was not there. That also shows what happens if the hand changes: it must be known to about 30 %.
 (2) I replayed the rounds with the paddle's place of another evening and saw errors of half a centimetre that were not there. (3) A wait loop waited for itself for ten minutes.
 
+**A reviewer without my assumptions read the code before it goes on the arm.** The limits held in 148 random rounds (2 deg a tick, 8 deg off level). It found, now fixed:
+- With the paddle waiting still, a hand that lowers the ball was taken for a drop and the paddle stroked at it. A ball that does not fall is now given up within .2 to .4 s.
+- Ctrl-C twice left the wrist motor at stiffness 64 and the paddle tilted. Now the motor and the paddle come first, then the files.
+- The paddle began to swing unannounced, and "ready" was said before it swung properly. Now the voice says so, and a bell rings in full swing.
+- One badly timed ball spoiled the beat of the next three.
+
+**Tuned on the harsher standard case, 40 minutes each.** 10 in a row, 400 to 600 new balls each, all simulated:
+
+| way | first set | tuned | comment |
+|---|---|---|---|
+| ticks say when to let go, 8 to 11 cm | 75 % | 84 % | 59 % on the very first ball if his timing is off by 55 ms, about 80 % from the third on |
+| the same, wrist motor at 48 in place of 64 | | 80 % | at 32 only 58 % |
+| paddle waits still, 17 to 23 cm | 62 % | 69 % | no timing needed; from 15 to 17 cm 60 % |
+| paddle swings, drop at any moment | 46 % | 44 to 50 % | often out of step: dropped from the list |
+
+- What costs most with the ticks: where the ball lands (+7 points without it), how well the hand is known (+6). 2 cm farther from the arm than on 27 Dec is worth 4 points.
+- The camera cannot do more than 30 pictures a second, at any size.
+- **Another hand than believed** (screws!): not told 0 to 58 %, told 68 to 77 % if it is firmer, still only 40 % if it is looser. `try_rhythm.py fit` then looks for settings for that hand: a 30 % looser one goes from 46 to 64 % in four minutes.
+- So the order at the table: `air --way beat` without a ball, which judges the hand by the film; `fit` if it is another one; then the ball. No screws in between.
+
+![How to let go of the ball](docs/let_go_1228.png)
+
+**None of this has been on the arm.** The simulation repeats what yesterday's program did there (never 10); that is the only reason to believe it for the new one.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

@@ -125,7 +125,7 @@ class Bouncer:
         return self.phase == "settle" and not self.steer
     steer = False
     keep = .75                           # so much of what a ball taught about the lean is kept for the next (never more than `room` from what was measured)
-    drop, top = 17.5, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
+    drop, top = 20.0, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
     blind = .40                          # s: the swinging paddle knows the ball well enough to go on for a whole hop without seeing it
 
     def again(self):
