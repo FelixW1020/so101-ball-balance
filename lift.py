@@ -42,7 +42,7 @@ MOST = 8.0                                                   # deg from level fo
 BEHIND, LONG = 5.0, .2                                       # deg behind the goal, for this many s: it does not follow
 LEAST = dict(slow=.4, stroke=.4)                             # share of the way a lifting joint must have done, or it does not follow
 ASTRAY = 1.2                                                 # deg off level a second after a lift: it does not follow either
-PATIENT = 2.5                                                # deg: how far a goal may creep on, in the slow lifts and between strokes, to get a joint past its friction (about 0.7 Nm)
+PATIENT = 4.5                                                # deg: how far a goal may creep on, in the slow lifts and between strokes, to get a joint past its friction. On the arm 2.5 was not enough: the elbow went up at once and did not come down with its goal 3.1 deg below it
 REACH = 22.0                                                 # cm from the wrist's axis to the paddle's middle
 LEAD = .030                                                  # s the goals run ahead. The wrist showed 20 to 50 ms, the elbow is not known: what is wrong here shows as "late"
 JOINT = dict(shoulder_lift=(19.0, .47, .5), elbow_flex=(17.5, .45, .6), wrist_flex=(23.0, .6, .7))      # spring rad/s, damping, friction deg. Wrist: fitted to its logs. Elbow: worked out from the motor's stiffness and the arm's weight, not measured
@@ -179,7 +179,7 @@ def lifts(world, L, todo):
                 if r and np.ptp(T[:, 1 + i]) < LEAST[o["kind"]] * abs(r) * ask:
                     raise B.Stop(f"{MOVES[i]} does not follow: did {np.ptp(T[:, 1 + i]):.1f} of {abs(r) * ask:.1f} deg in the {o['kind']} lift")
                 if r and o["kind"] == "slow":                 # from pulling it up to letting it down the goal has to cross the friction twice; .8: and goes a little too far
-                    found[i] = max(found[i], np.ptp(T[:, 4 + i] - T[:, 1 + i]) / 2); rub[i] = np.clip(.8 * found[i], .3, 2.0); o.setdefault("rubs", {})[MOVES[i]] = float(rub[i])
+                    found[i] = max(found[i], np.ptp(T[:, 4 + i] - T[:, 1 + i]) / 2); rub[i] = np.clip(.8 * found[i], .3, 2.5); o.setdefault("rubs", {})[MOVES[i]] = float(rub[i])
             o["done"] = True
             if o["kind"] == "stroke" and waiting:             # each stroke tells how far the next, faster one would get
                 nxt = waiting[0]; got = np.abs(T[:, 1:4] @ up).max(); less = NEARLY / max(got * max(1.0, nxt["asked"] / o["asked"]), NEARLY)
@@ -397,7 +397,7 @@ def test():
         must("level and still at the end, motors on", kept(m) and still < .05 and np.abs(m.log[-1, 1:4]).max() < 1.0, f"moved {still:.2f} cm in the last second")
         must("report: every stroke rises, none absurd", all(x[2] > .5 * x[1] and -40 < x[4] < 80 for x in r), "done at the planned moment " + " ".join(f"{x[2]:.0f}/{x[1]:.0f}" for x in r)); print("     " + "\n     ".join(l for l in text.splitlines() if "asked" in l or "holding still" in l or "and more" in l or "friction" in l))
 
-        for name, k in (("an elbow that is later and weaker", dict(soft=1.3, dead=.045)), ("an arm that swings more", dict(drag=.4, soft=.8, dead=.045)), ("three times the friction", dict(rub=np.array([.3, .45, .45])))):
+        for name, k in (("an elbow that is later and weaker", dict(soft=1.3, dead=.045)), ("an arm that swings more", dict(drag=.4, soft=.8, dead=.045)), ("three times the friction", dict(rub=np.array([.3, .45, .45]))), ("an elbow that rubs like the real one", dict(rub=np.array([.3, .7, .2]))), ("an elbow that rubs more still", dict(rub=np.array([.3, .85, .3])))):
             m, text, r, ok = ride(**k); far, jump, ask, still = looks(m); must(name + ": still within the limits", ok and far < FAR and ask <= FAR + .05 and jump <= B.JUMP + 1e-6 and kept(m) and still < .05, f"{far:.1f} cm at most; 25 cm/s strokes did " + " ".join(f"{x[2]:.0f}" for x in r if x[1] > 22) + f", {np.median([x[4] for x in r]):+.0f} ms, shoulder gave {max(x[9] for x in r):.1f} deg" if ok else next((l for l in text.splitlines() if "stopped" in l), text[-300:]))
         for name, k in (("an arm with hardly any damping", dict(drag=.2, soft=.8, dead=.05, rub=np.array([.03, .05, .05]))), ("the same, stiffer", dict(drag=.2, soft=.6, dead=.04, rub=np.array([.03, .05, .05])))):
             m, text, r, ok = ride(**k); far, jump, ask, still = looks(m); must(name + ": never more than 3 cm, whether it gets through or not", far < FAR and kept(m) and still < .1, f"{far:.1f} cm; " + ("got through" if ok else next((l for l in text.splitlines() if "stopped" in l), "")))

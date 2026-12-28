@@ -251,6 +251,11 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - In a side-view simulation (400 drops a case) wrist only keeps 72 % going when the motors are 25 ms later than believed and 37 % at 35 ms; the elbow with the wrist steering 97 and 74 %. If the elbow is 1.5 times slower than the wrist it is worse than today: 50 %. The order counts, not the numbers: the same simulation gives today's way 94 to 99 % without surprises, and the arm did none of eight.
 - `lift.py`: a test without a ball, two slow lifts and nine strokes, never more than 3 cm from level. All its checks on a pretend arm pass; not run on the arm. It has to show how late the elbow really is.
 
+## 27 Dec 2026, 22:29: first try of lift.py on the arm: the elbow goes up but not down
+
+- It stopped itself in the second slow lift, as it should. The elbow had gone up .8 deg at once; it did not come down with its goal 3.1 deg below it: the gears rub so much under the paddle's weight that they nearly hold it alone. The program allowed 2.5 deg of extra push.
+- On the pretend arm the same stop, word for word, comes with .70 Nm of friction in the elbow and not with .55; .15 had been assumed. The program may now push 4.5 deg; the 3 cm limit is unchanged.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
