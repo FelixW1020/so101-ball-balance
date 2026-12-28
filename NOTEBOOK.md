@@ -333,7 +333,7 @@ Worked out from the films and logs of the evening; the arm was folded.
   Shoulder and elbow moved by .4 and .7 deg, and that is in the encoders' sum already.
 - Wrong turn: the first comparison lined the old and the new film up wrongly and showed no sway at all; the exact times put that right.
 
-## 28 Dec 2026, 00:45: a phone film from the side shows where the arm gives
+## 28 Dec 2026, 00:33: a phone film from the side shows where the arm gives
 
 - `stiff` once more without a ball, filmed from the side by a phone in slow motion (120 pictures a second). The wrist camera says 91 % sway, 3.7 swings a second: the same as ten minutes before.
 - The film agrees with the spring found by the wrist camera: the paddle's edge follows it with match .996, the encoders alone .928.
