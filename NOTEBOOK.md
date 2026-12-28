@@ -333,6 +333,16 @@ Worked out from the films and logs of the evening; the arm was folded.
   Shoulder and elbow moved by .4 and .7 deg, and that is in the encoders' sum already.
 - Wrong turn: the first comparison lined the old and the new film up wrongly and showed no sway at all; the exact times put that right.
 
+## 28 Dec 2026, 00:45: a phone film from the side shows where the arm gives
+
+- `stiff` once more without a ball, filmed from the side by a phone in slow motion (120 pictures a second). The wrist camera says 91 % sway, 3.7 swings a second: the same as ten minutes before.
+- The film agrees with the spring found by the wrist camera: the paddle's edge follows it with match .996, the encoders alone .928.
+- About 760 points on arm, paddle and paper were followed through the stiffness 64 part, and each point's movement split into what the wrist's encoder says, what shoulder and elbow say, and the hidden sway.
+- **About 60 % of the sway arises at the wrist joint, about 40 % before it.** For one degree of sway the hand turns .70 deg in the picture, the forearm .30 (90 % range .21 to .36). The two together would make the hand turn about x = 391 in the picture; measured 373 (366 to 380).
+- Gripper, tape and paddle turn as one piece. **So the idea of 00:25 (soft place between the wrist motor's shaft and the gripper) was wrong as far as the second motor and the gripper go.**
+- Open: whether the 40 % come from the elbow, the forearm itself or lower down. The elbow was outside the picture.
+- Wrong turn: turning angles of small patches alone were too shaky (the forearm's two patches said .19 and .34).
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
