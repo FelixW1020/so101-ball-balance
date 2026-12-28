@@ -274,6 +274,14 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - What would help, 12 tries each, share still going after 4 s: as it is 0 %; bounciness .76: 8 %, .81: 33 to 75 %, .86: 58 to 75 %; acceleration limit doubled 25 %, nearly gone 58 %; a stiffer wrist motor 17 %. Dropping from higher did not help.
 - So: first a bouncier surface.
 
+## 27 Dec 2026, 22:57: the strokes planned on the wrist model, on the arm
+
+- `juggle.py air` (the arm moves, the ball is made up and bounces off the paddle as the encoders show it, bounciness .71): 8, 7, 6, 6, 6 hits. The pretend arm had said 7, 7, 6, 6. So the wrist model holds on the arm.
+- `juggle.py go`, real ball, 45 s: six balls, all noticed, 4, 4, 5, 4, 4, 4 hits, none left sideways. A seventh had just landed when the time was up.
+- Paddle's upward speed at the second landing: 8, 21, 7, 7, 10, 13 cm/s, all upwards. At 21:58 it was -5, -6, 16, -8, 6, -6, 0, 0. The program's estimate of the hop after it is higher than the hop before for five of the six balls (such as 2.9 to 3.6 cm); a still paddle would have halved it.
+- What fails now is the third landing: the paddle is still on its way down (-10, -12, -18, -5, 5, 1 cm/s). With the made-up ball it was going up at 6 to 14 there.
+- What is different with the real ball: the paddle gives back less (.64 to .68 as learned by the program, .71 to .76 with the made-up ball), and the ball lands further towards the arm each time (1.4, 1.9, 3.0 cm), which asks for more tilt.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
