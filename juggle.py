@@ -31,7 +31,7 @@ import see  # noqa: E402
 from bounce import D, FLEX, G, ROLL, Bouncer, stroke  # noqa: E402
 
 STEPS = dict(tilt=dict(tilt_only=True), one=dict(strokes=1), three=dict(strokes=3), go={})
-REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0)      # the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
+REAL = dict(flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), quick=False, lead=.048, trust=True, freeze=.02, max_tilt=4.0, room=1.0)      # room: the depth camera's lean was right to .6 deg, what was learned from one ball to the next went up to 6 deg wrong. the wrist as the quick tilts showed it, 27 Dec 2026: nothing happens for 30 to 55 ms after a new goal. trust: the first stroke does not wait for a picture that proves a bounce
 SPEEDS = (10, 10, 10, 15, 15, 15, 20, 20, 20, 25, 25, 25)            # cm/s of the paddle's middle
 EVERY, WIND = 1.3, .22                                               # s from stroke to stroke; s a stroke takes: the time between two hits at 6 cm
 

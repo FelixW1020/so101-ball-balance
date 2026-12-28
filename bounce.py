@@ -73,8 +73,8 @@ class Wrist:
 
 class Bouncer:
     def __init__(self, pad, lean, height=6.0, e0=.80, cam_delay=.046, margin=.012, tilt_only=False, strokes=None, still=1, lean_sd=1.5, soft=1.0, max_tilt=5.0,
-                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False):
-        """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. strokes: how many active hits, then settle (None: go on).
+                 grip=.55, dome=.0, reach=22.0, flex=FLEX, roll=ROLL, ease=-300.0, lead=.012, quick=True, firm=.8, teach=0.0, late=.001, blur=3.0, pull=99.0, part=.3, learn=2.0, freeze=.035, trust=False, room=6.0):
+        """pad: see.Paddle. lean: (forward, left) deg of the paddle against level fingers. room: deg the learned lean may move away from it. strokes: how many active hits, then settle (None: go on).
         still: first hits with a still paddle, tilt only.
         margin: s added to the camera's delay: on the pretend arm a camera 15 ms later than believed costs a fifth of the balls, one 15 ms earlier none. soft: under 1 = gentler strokes and tilts. max_tilt: deg spent on steering. grip: how much of its
         sideways speed the ball swaps with its spin at a hit. ease: cm/s2 of the paddle at the hit; minus = already slowing, which steadies the height."""
@@ -82,7 +82,7 @@ class Bouncer:
         n = np.cross(pad.fwd, pad.left); n = -n if n[1] > 0 else n; self.up = [float(v) for v in n]
         self.height, self.e0, self.delay, self.delay0, self.tilt_only, self.strokes, self.still = height, e0, cam_delay + margin, cam_delay + margin, tilt_only, strokes, still
         self.soft, self.max_tilt, self.a, self.dome, self.reach, self.ease, self.ahead, self.part, self.learn, self.freeze = soft, max_tilt, grip, dome * D, reach, ease, lead, part, learn, freeze
-        self.trust = trust; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
+        self.trust, self.room = trust, room * D; self.quick, self.firm, self.pull, self.teach, self.late, self.blur = quick, firm, pull, teach, late, blur * blur; self.first = [lean[0] * D, lean[1] * D]; self.believed = list(self.first); self.lean_sd = lean_sd * D; self.f0 = -lean[0]           # f0: flex at which z is measured from
         self.joints = (flex, roll); self.sum = [-flex[3], -roll[3]]; self.past = deque(maxlen=48); self.refs = deque(maxlen=48); self.K = {(h, k / 10): None for h in range(1, 13) for k in range(5, 11)}; self.short, self.off, self.judge = 0.0, [0.0, 0.0], None      # short: deg/s the strokes lack, off: deg the tilts lack at the hit
         for h, k in list(self.K):
             v = (2 * G * max(h, 1.5)) ** .5; self.K[h, k] = [gains(2 * v / G, v * (1 + (1 - k) / (1 + k) * go), k, grip, .35 / soft) for go in (0, 1)]
@@ -122,6 +122,8 @@ class Bouncer:
     def again(self):
         """ready for the next ball; keeps what it learned about the lean"""
         self.phase, self.why, self.ball, self.now, self.next, self.hits, self.active, self.done, self.apex, self.tops = "wait", "", None, None, None, 0, 0, 0, 0.0, []; self.shots.clear(); self.plan = self.judge = None; self.e0 = self.e
+        if self.room < 6 * D:                                 # the lean was measured: what one ball taught is not carried over to the next
+            self.believed = list(self.first)
 
     # -- the paddle, from the encoders
     def was(self, t):
@@ -222,7 +224,7 @@ class Bouncer:
             c = C[:, 0] + late * C[:, 3]; k = c / (c[0] + late * c[3] + r); d = m - v[0]; self.odd += .12 * (d * d / (c[0] + late * c[3] + 2 * r) - self.odd); out.append([a + float(g) * d for a, g in zip(v, k)]); C -= np.outer(k, c)
         z_ = out[2]; z_[2] = min(max(z_[2], .55), .95); self.seen = t; new = min(max(self.delay + z_[3], self.delay0 - .03), self.delay0 + .03); self.delay, z_[3] = new, 0.0
         for i in (0, 1):
-            out[i][3] = min(max(out[i][3], self.first[i] - 6 * D), self.first[i] + 6 * D); self.believed[i] = out[i][3]
+            out[i][3] = min(max(out[i][3], self.first[i] - self.room), self.first[i] + self.room); self.believed[i] = out[i][3]
         self.e = z_[2]; self.ball = [out[0], out[1], z_, X, Y, Z, t]
 
     # -- one tick
