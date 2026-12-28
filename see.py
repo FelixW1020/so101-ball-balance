@@ -81,11 +81,12 @@ def rubber(img):
     return m if cv2.countNonZero(m) > 3000 else None
 
 
-def find(img, colour="orange", near=None, dark=False, box=None):
+def find(img, colour="orange", near=None, dark=False, box=None, air=False):
     """img (H, W, 3) -> (u, v, radius) px of the ball, or None. near: (u, v, radius) it should be close to, if known.
-    On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not."""
+    On a red paddle a ball must touch red: glare on the table, the pale wood and a second ball on the table do not.
+    air: it may also fly. Then it has to be orange all over instead, and as big as a ball over the paddle looks (20 to 60 px)."""
     if box:                                                              # only where a ball on the paddle can be: three times as fast
-        o = find(img[box[1]:box[3], box[0]:box[2]], colour, near and (near[0] - box[0], near[1] - box[1], near[2]), dark)
+        o = find(img[box[1]:box[3], box[0]:box[2]], colour, near and (near[0] - box[0], near[1] - box[1], near[2]), dark, None, air)
         return o and (o[0] + box[0], o[1] + box[1], o[2])
     H, W = img.shape[:2]; m = mask(img, colour, dark); red = rubber(img); best = None
     low = np.flatnonzero((red > 0).sum(1) > 60).max(initial=0) if red is not None else H          # the row where the rubber ends, towards the hand
@@ -101,7 +102,11 @@ def find(img, colour="orange", near=None, dark=False, box=None):
             o = ring(c, m)
             if o is None:
                 continue
-        if red is not None:
+        if air:
+            d = np.zeros((H, W), np.uint8); cv2.circle(d, (int(round(o[0])), int(round(o[1]))), int(.8 * o[2]), 255, -1); b, g_, r_, _ = cv2.mean(img, d)
+            if not 20 < o[2] < 60 or r_ - b < 60 or o[1] > low - .3 * o[2]:
+                continue
+        elif red is not None:
             edge = np.zeros((H, W), np.uint8); cv2.circle(edge, (int(round(o[0])), int(round(o[1]))), int(o[2] + 6), 255, 7)
             if o[2] < 17 or o[1] > low - .3 * o[2] or cv2.countNonZero(edge & red) < .10 * 44 * o[2]:    # 44 r: about the area of that band
                 continue
@@ -109,7 +114,7 @@ def find(img, colour="orange", near=None, dark=False, box=None):
         if best is None or score > best[0]:
             best = (score, o)
     if best is None and colour == "orange" and not dark:
-        return find(img, colour, near, True)
+        return find(img, colour, near, True, None, air)
     return best and best[1]
 
 
@@ -248,7 +253,7 @@ class Eye(threading.Thread):
         self.cap = cv2.VideoCapture(index_of(name), cv2.CAP_AVFOUNDATION)
         for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
             self.cap.set(k, v)
-        self.colour, self.look, self.near, self.box, self.red = colour, look, None, None, False      # red: no ball unless the red rubber is seen too
+        self.colour, self.look, self.near, self.box, self.red, self.air = colour, look, None, None, False, False      # red: no ball unless the red rubber is seen too; air: the ball may fly
         self.out, self.img, self.stopping, self.n, self.times, self.skin = None, None, False, 0, [], 0
         self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
 
@@ -262,7 +267,7 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look and not (self.red and rubber(small) is None) else None)
+            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box, air=self.air) if self.look and not (self.red and rubber(small) is None) else None)
             if self.film:
                 self.film.write(f)                                       # after publishing, so filming does not delay the ball
         self.cap.release()

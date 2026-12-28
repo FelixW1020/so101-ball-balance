@@ -1,6 +1,6 @@
 """The whole chain without the arm: drawn pictures -> ball finder -> controller -> sticking wrist -> rolling ball, through balance.py's own loop.
 
-    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 show1 show2 show3 again faults bus; do $PY check.py $p & done; wait      # twenty-two independent parts, side by side
+    for p in measure paddle tilt keep keep2 circle finger finger2 feel1 feel2 feel3 calm1 calm2 minute1 minute2 minute3 show1 show2 show3 drops again faults bus; do $PY check.py $p & done; wait      # twenty-three independent parts, side by side
     $PY check.py                                                                   # or one after the other
 """
 import sys
@@ -196,6 +196,12 @@ def figures(names, seed, most, flick=0.0, at=8.5):
     must(f"rolls along: {', '.join(names)}" + (f", flicked at {flick:.0f} cm/s after {at:.0f} s" if flick else ""), st["falls"] == 0 and np.median(e) < most and on.sum() > 200, f"{st['falls']} falls; {np.median(e):.1f} cm from where it should be, 95 % under {np.percentile(e, 95):.1f}; went out to {np.linalg.norm(N[on, 4:6], axis=1).max():.1f} cm")
 
 
+def drops():
+    """drops.py: bounciness from made-up sound, the fall from made-up pictures"""
+    import drops as D
+    must("bounciness and fall of a dropped ball", D.test())
+
+
 def show1():
     figures(["circle", "eight"], 1, 1.2)
 
@@ -334,6 +340,6 @@ def bus():
     must("no camera: the arm is not moved", ok)
 
 
-for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "show1", "show2", "show3", "again", "faults", "bus"):
+for part in sys.argv[1:] or ("measure", "paddle", "tilt", "keep", "keep2", "circle", "finger", "finger2", "feel1", "feel2", "feel3", "calm1", "calm2", "minute1", "minute2", "minute3", "show1", "show2", "show3", "drops", "again", "faults", "bus"):
     globals()[part]()
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}")); sys.exit(bool(fails))
