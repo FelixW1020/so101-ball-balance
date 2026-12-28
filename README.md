@@ -3,7 +3,7 @@
 The follower arm holds a paddle by its handle and tilts it with two wrist joints so that a ball stays on it.
 The wrist camera sees the ball. It is fixed to the same hand as the paddle, so the paddle never moves in its picture.
 
-**State (27 Dec 2026):** the real arm has kept the ball for up to 8.2 s with no hand on it. The pass mark is still open. History and failures: `NOTEBOOK.md`.
+**State (27 Dec 2026):** the real arm has kept one ball for 72 s, a flick with a finger included; 38 s was the longest stretch untouched. The pass mark is still open. History and failures: `NOTEBOOK.md`.
 
 ## At the table
 You need a paddle, an **orange** ball (a white one looks like the glare on this table) and something to brace the handle with. **Red side up.**

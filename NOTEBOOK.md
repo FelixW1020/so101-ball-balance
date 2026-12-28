@@ -126,6 +126,17 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
 
 ![The tripod film as a ruler: rubber in blue, ball in green](docs/ruler_1227.jpg)
 
+## 27 Dec 2026, 20:03: **72 seconds with one ball, and a flick caught**
+
+- **One ball stayed 72 s** (5.2 to 77.3 s of the round). At 43.8 s Felix flicked it sideways with a finger; it rolled nearly 5 cm out and the arm brought it back. Without a hand: 37.9 s before, 33.3 s after. Checked in both films.
+- The depth camera and the photo agreed at the start (9.5/5.5 and 9.4/6.6 deg), so the first ball stayed at once.
+- **This is not the pass mark** (60 s in 3 of 5 tries, nobody touching it): one ball, one touch. The round was stopped after 105 s.
+- **Why it left in the end:** the ball sticks to the rubber (41 s of the 72 it lay still while the wrist moved up to a degree), and the wrist's flex joint sticks as well (0.8 to 0.95 deg of push before it moves, the model had 0.5; it ran 1 to 2 deg behind its goal).
+  While the ball lay still off the middle, the steering went on raising its idea of the lean (12.2 deg, the outline says about 11.1) until the ball broke loose too fast. Before that it wandered up to 4 cm to either side.
+- **Next, Felix's wish: roll the ball along figures** (`show.py`: circle, lying eight, four corners). On the pretend arm the ball follows, but more than a second behind.
+
+![Flicked at 43.8 s, back near the middle 4 s later](docs/flick_1227.jpg)
+
 ## 27 Dec 2026, evening: can it bounce the ball? (simulation only, nothing has moved)
 
 Felix's order: hold the ball steady first, then bounce it. A helper studied the second part with a pretend arm (`bounce_sim.py`); I recomputed the paper numbers and reran the simulation with other random seeds.
