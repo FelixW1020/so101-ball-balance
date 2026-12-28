@@ -171,12 +171,13 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - **Tests in order (pass marks proposed, not agreed):** drop the ball on the still paddle and time the bounces by sound (bounciness 0.7 to 0.9) / ball held at 0 to 8 cm, found in 90 % of pictures / strokes without a ball / drops with tilting only / one hit of 8 +- 2 cm, 8 of 10 / three in a row, then ten.
 - Sources: arXiv 2604.11349 (bounciness of ball and racket); Phys. Rev. E 63, 011902 (why hitting while the paddle slows down steadies the height).
 
-## 27 Dec 2026, 20:45: towards bouncing, preparations (nothing moved)
+## 27 Dec 2026, 20:42: towards bouncing, preparations (nothing moved)
 
 - Felix's next step is bouncing the ball. The bouncing simulation still had the old lens number and too little friction in the wrist. With tonight's numbers: 98 to 100 % of 40 runs still going after 10 s, at 5, 8, 10 and 13 cm.
 - **The ball finder only took a ball that touches the red.** It can now also look for a flying one (`air=True`): on two films every ball held over the paddle that was looked at was found, up to about 8 cm up; 3 false finds in about 880 pictures without a ball on the red, two of them skin.
 - **Worry: smear.** Indoors the camera exposes so long that a fast ball is a streak. How much that hurts is not known yet.
 - **`drops.py`, the first measurement:** paddle level and still, ball dropped five times. The sound gives the bounciness (each flight lasts e times the one before), the film gives how often a flying ball is found and whether it falls at 981 cm/s2, which tests the lens number. On made-up data it finds e = 0.80 and 984 cm/s2. Not yet run on the arm.
+- I had taken "Realtek USB2.0 Audio" for the wrist camera's microphone. It is the audio jack of the dock; the wrist camera has none. Felix's doubt about the microphone found it before the test ran. Now: the depth camera's own microphones, on the tripod.
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.

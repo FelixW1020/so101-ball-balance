@@ -5,8 +5,8 @@
    fall faster or slower, the lens number or the ball's size in the picture is off by that much
 
     source ~/so101/config.sh
-    $PY drops.py --i-may-move-the-arm [--seconds 40]       # unfolds the arm, levels the paddle, records the film and the microphone on the wrist
-    $PY drops.py runs/<folder>                             # works the numbers out again
+    $PY drops.py --i-may-move-the-arm [--seconds 40]       # unfolds the arm, levels the paddle, records the film and the tripod camera's microphone
+    $PY drops.py runs/<folder> [--sound FILE]              # works the numbers out again; FILE: a phone's film or sound of the same drops, if that heard them better
     $PY drops.py test                                      # on made-up sound and pictures
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 import see  # noqa: E402
 
-G, MIC, CAM = 981.0, "Realtek USB2.0 Audio", .046                      # the microphone in the wrist camera; s from a picture being taken to its arrival
+G, MIC, CAM = 981.0, "ORBBEC Audio Device", .046                      # the microphones in the depth camera on the tripod, half a metre from the paddle (the wrist camera has none; a fixed delay does no harm, only gaps count); s from a picture being taken to its arrival
 
 
 def knocks(x, rate):
@@ -88,17 +88,17 @@ def flights(pics, hits, least=4):
     return np.array(out).reshape(-1, 7)
 
 
-def report(folder, say=print):
+def report(folder, say=print, phone=False):
     folder = Path(folder); d = json.loads((folder / "drops.json").read_text()); w = wave.open(str(folder / "sound.wav")); rate = w.getframerate(); x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())[:, 0]
     k = knocks(x, rate); runs = series(k[:, 0]); e = bounciness(runs); say(f"{len(k)} knocks, {len(runs)} drops with three flights or more")
     for t0, g in runs:
         say(f"  at {t0:5.1f} s: flights {', '.join(f'{1000 * v:.0f}' for v in g[:7])} ms -> tops {', '.join(f'{G * v * v / 8:.1f}' for v in g[:7])} cm; bounciness {', '.join(f'{v:.2f}' for v in (g[1:] / g[:-1])[:6])}")
     if len(e):
         say(f"bounciness {np.median(e):.3f}, from {np.percentile(e, 10):.2f} to {np.percentile(e, 90):.2f} ({len(e)} hits)")
-    P = np.array(d["pics"], float).reshape(-1, 4); best = None
+    P = np.array(d["pics"], float).reshape(-1, 4); best = None; span = (-1.5, 1.5) if not phone else (-40, 40)          # a phone was started at any time
     if len(P) and runs:                                                   # film and sound do not share a clock: slide one over the other until the ball is lowest at the hits
         H = np.concatenate([t0 + np.concatenate([[0], np.cumsum(g)]) for t0, g in runs])
-        for lag in np.arange(-1.5, 1.5, .004):
+        for lag in np.arange(*span, .004):
             F = np.vstack([flights(P + np.array([lag, 0, 0, 0]), t0 + np.concatenate([[0], np.cumsum(g[:4])])) for t0, g in runs]); ok = np.isfinite(F[:, 4])
             if ok.sum() >= 2 and (best is None or np.median(F[ok, 4]) + 2 * (ok.mean() < .5) < best[0]):
                 best = np.median(F[ok, 4]) + 2 * (ok.mean() < .5), lag, F
@@ -193,7 +193,9 @@ if __name__ == "__main__":
     if a[:1] == ["test"]:
         sys.exit(not test())
     if a and Path(a[0]).is_dir():
-        sys.exit(report(a[0]) is None)
+        if "--sound" in a:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a[a.index("--sound") + 1], "-map", "0:a:0", "-ac", "1", "-ar", "48000", str(Path(a[0]) / "sound.wav")], check=True, stdin=subprocess.DEVNULL)
+        sys.exit(report(a[0], phone="--sound" in a) is None)
     if "--i-may-move-the-arm" not in a:
         sys.exit(__doc__)
     main(a)
