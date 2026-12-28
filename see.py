@@ -243,7 +243,7 @@ class Eye(threading.Thread):
         self.cap = cv2.VideoCapture(index_of(name), cv2.CAP_AVFOUNDATION)
         for k, v in ((cv2.CAP_PROP_FRAME_WIDTH, 1280), (cv2.CAP_PROP_FRAME_HEIGHT, 720), (cv2.CAP_PROP_FPS, 30)):
             self.cap.set(k, v)
-        self.colour, self.look, self.near, self.box = colour, look, None, None
+        self.colour, self.look, self.near, self.box, self.red = colour, look, None, None, False      # red: no ball unless the red rubber is seen too
         self.out, self.img, self.stopping, self.n, self.times, self.skin = None, None, False, 0, [], 0
         self.film = cv2.VideoWriter(str(film), cv2.VideoWriter_fourcc(*"avc1"), 30, (1280, 720)) if film else None
 
@@ -257,7 +257,7 @@ class Eye(threading.Thread):
             if f.shape[1::-1] != (1280, 720):
                 f = cv2.resize(f, (1280, 720))
             small = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
-            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look else None)
+            self.n += 1; self.times.append(t); self.img = small; self.skin = hand(small) if self.look else 0; self.out = (self.n, t, find(small, self.colour, self.near, box=self.box) if self.look and not (self.red and rubber(small) is None) else None)
             if self.film:
                 self.film.write(f)                                       # after publishing, so filming does not delay the ball
         self.cap.release()

@@ -14,6 +14,7 @@ If the ball falls off, put it back: it goes on by itself. "Feel" means the camer
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import time
 from collections import deque
@@ -71,21 +72,25 @@ def feel(world, pad, lean, seconds, soft=1.0, say=print, loop=None):
     return stays
 
 
-def glance(world, wait=30):
-    """Where the paddle lies in the jaws and how it leans, from one look at its empty red side."""
-    d = json.loads((B.HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); t = time.time(); told = False
+def glance(world, wait=180):
+    """Where the paddle lies in the jaws and how it leans, from one look at its empty red side. Says what is in the way and waits."""
+    d = json.loads((B.HERE / "shape.json").read_text()); sh = see.Shape(*(d[k] for k in ("f", "a", "b", "e"))); t = time.time(); told = t - 15; good = 0
     while time.time() - t < wait:
         img, skin, ball = world.eye.img.copy(), world.eye.skin, world.eye.out[2]; c = see.outline(img)
-        if c is not None and skin < B.SKIN and ball is None:
-            x, off = sh.fit(c, d["pose"]); pad = sh.paddle(x); lean = np.array(d["lean"]) + see.lean_change(sh.paddle(d["pose"]), pad)
-            if off < .8:
+        why = "Hands and ball away for a moment." if skin >= B.SKIN or ball else "Too much light on the paddle. Please switch off the extra lamps." if c is None else None
+        if why is None:
+            x, off = sh.fit(c, d["pose"]); good = good + 1 if off < .8 else 0; why = "I cannot see the edge of the paddle clearly."
+            if good >= 3:                                        # three looks in a row: a lamp may just be going out
+                pad = sh.paddle(x); lean = np.array(d["lean"]) + see.lean_change(sh.paddle(d["pose"]), pad)
                 print(f"the paddle leans about {lean[0]:+.1f} deg forward, {lean[1]:+.1f} deg to the arm's left")
                 if np.abs(lean).max() > 7:
                     raise B.Stop("that is too much to make up for: straighten the paddle in the jaws")
                 return pad, lean
-        if not told:
-            world.speak("Hands and ball away for a moment."); told = True
-        time.sleep(.1)
+        else:
+            good = 0
+        if time.time() - told > 20:
+            world.speak(why); print(why); told = time.time()
+        time.sleep(.2)
     raise B.Stop("the empty paddle was not seen clearly")
 
 
@@ -94,9 +99,11 @@ def main():
     if "--i-may-move-the-arm" not in a:
         sys.exit(__doc__)
     soft, minutes = float(np.clip(opt("--soft", 1.0), .4, 1.6)), min(opt("--minutes", 3.0), 10.0)
+    for sig in (signal.SIGINT, signal.SIGTERM):              # started in the background, Python would not hear a Ctrl-C
+        signal.signal(sig, signal.default_int_handler)
     folder = B.HERE / "runs" / f"{time.strftime('%m%d_%H%M%S')}_feel"; folder.mkdir(parents=True); world = L = None
     try:
-        world = B.Real("orange", folder); world.give = 10.0; pad, lean = glance(world); world.eye.box = pad.box(); L = B.Loop(world)
+        world = B.Real("orange", folder); world.give = 10.0; world.eye.red = True; pad, lean = glance(world); world.eye.box = pad.box(); L = B.Loop(world)
         world.speak("Ready. Put the ball on."); stays = feel(world, pad, lean, 60 * minutes, soft, loop=L)
         print(f"{len(stays)} times on the paddle, longest {max(stays, default=0):.1f} s")
     except (B.Stop, KeyboardInterrupt, ValueError, RuntimeError, OSError) as e:
