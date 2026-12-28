@@ -100,13 +100,15 @@ def points(d):
     v, u = np.mgrid[:H, :W]; z = d / 10; return np.stack([(u - W / 2) / F * z, (v - H / 2) / F * z, z], -1)
 
 
-def plane(P, near, rng):
+def plane(P, near, rng, flat=None):
     """The flat surface most of the points P (N, 3) lie on, to within `near` cm -> unit normal towards the camera, a point of it, which points"""
     best = None
     for _ in range(300):
         a, b, c = P[rng.integers(0, len(P), 3)]; n = np.cross(b - a, c - a); k = np.linalg.norm(n)
-        if k > 1:
+        if k > 1 and (flat is None or abs(n @ flat) > .8 * k):                                # flat: only planes within 37 deg of this one's normal
             on = np.abs((P - a) @ (n / k)) < near; best = (on.sum(), on) if best is None or on.sum() > best[0] else best
+    if best is None:
+        return None, None, None
     on = best[1]
     for _ in range(4):
         m = P[on].mean(0); n = np.linalg.svd(P[on][::max(1, on.sum() // 5000)] - m, full_matrices=False)[2][2]; on = np.abs((P - m) @ n) < near
@@ -119,7 +121,10 @@ def slope(d, high=(13, 30)):
     rng = np.random.default_rng(0); P = points(d); ok = d > 0; low = ok.copy(); low[:int(H * .55)] = False; low[:, :60] = low[:, 590:] = False
     n, m, on = plane(P[low][::7], .5, rng); up = (P - m) @ n                                    # cm above the table
     fwd = -np.array([0, 0, 1.0]); fwd = fwd - n * (fwd @ n); fwd /= np.linalg.norm(fwd); left = np.cross(n, fwd)
-    part = ok & (up > high[0]) & (up < high[1]); part[:, :150] = part[:, 500:] = False; Q = P[part]; k, c, f = plane(Q[::3], .4, rng); lie = np.abs((Q - c) @ k) < .4; Q = Q[lie]
+    part = ok & (up > high[0]) & (up < high[1]); part[:, :150] = part[:, 500:] = False; Q = P[part]; k, c, f = plane(Q[::3], .4, rng, n)      # the cardboard wall behind the arm is flat too, and bigger
+    if k is None:
+        return np.full(2, np.nan), dict(points=0, rough_mm=99.0, table_rough_mm=99.0)
+    lie = np.abs((Q - c) @ k) < .4; Q = Q[lie]
     mid = np.median(Q, 0); r = np.linalg.norm(Q - mid, axis=1); Q = Q[r < 6]; s = Q - Q.mean(0); A = np.stack([s @ fwd, s @ left, np.ones(len(s))], 1); h = s @ n; w, *_ = np.linalg.lstsq(A, h, rcond=None); rest = h - A @ w
     return np.degrees(np.arctan(-w[:2])), dict(points=len(Q), rough_mm=round(float(rest.std() * 10), 2), table_rough_mm=round(float(((P[low][::7][on] - m) @ n).std() * 10), 2), above_table_cm=round(float((Q.mean(0) - m) @ n), 1),
                                                size_cm=(round(float(np.ptp(A[:, 0])), 1), round(float(np.ptp(A[:, 1])), 1)), left_is_right=bool(left[0] > 0))

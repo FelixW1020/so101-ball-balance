@@ -4,7 +4,7 @@ Everything tried, including what failed, and what replaced it.
 
 ## Where things stand (26 Dec 2026)
 - The whole chain works on a pretend arm: pictures, ball finder, controller, sticking wrist, rolling ball.
-- On the real arm the wiggle test and the ball finder work. **It has not balanced a ball yet** (27 Dec 2026); next: brace the paddle, `balance.py look`, `balance.py go`.
+- On the real arm the wiggle test and the ball finder work. **`feel.py` balanced the ball for up to 8.2 s on 27 Dec 2026**; the pass mark (60 s, 3 of 5) is still open. The paddle needs a brace.
 - Pass mark, set beforehand: 60 s without a drop in 3 of 5 tries.
 
 ## 26 Dec 2026
@@ -102,6 +102,16 @@ In the simulator the ball is kept at either stiffness (0.1 to 0.4 cm from the mi
   Pretend arm that overshoots, ball carried in by hand, lean guessed 3 deg wrong: swing 4.3 deg and no fall in 12, the old steering 14.3 deg and 3 falls in 15. With the lean 4.5 deg wrong the first ball falls and the second stays.
 
 ![The ball in the hand, taken for a ball on the paddle](docs/in_the_hand_1227.jpg)
+
+## 27 Dec 2026, 19:25: third round, **the first real balance**
+
+- **17 times put on, 1.5 to 8.2 s each with no hand in the picture**; the longest checked in both films (`runs/1227_192510_feel/first_balance.mp4`, on the Mac only). The round before: half a second each.
+- **Every ball left over the far edge.** The lean it had learned stood at its limit of 12 deg forward, and that is what the depth camera measured just after the round: 12.0 forward, 5.1 to the left. No room was left to correct.
+  The paddle had drooped another 2 deg in the jaws since the round before.
+- **The depth camera failed at the start of the round:** it took the cardboard wall behind the arm, flat and bigger, for the paddle. Now only surfaces within 37 deg of the table's direction count. The round started from the photo's guess, 3 deg off.
+- Wanted next, in Felix's order: first hold the ball steady, then bounce it.
+
+![8 seconds, from the tripod](docs/first_balance_1227.jpg)
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
