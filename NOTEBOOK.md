@@ -296,6 +296,14 @@ Felix's order: hold the ball steady first, then bounce it. A helper studied the 
 - With twice the stiffness 20 to 40 % of the tries still go after 4 s, all disturbances included. Heights, weights and horizons make no clear difference beyond that (10 to 14 tries each).
 - `juggle.py stiff` measures lag, friction and trembling at 32, 48 and 64 on the arm; `--stiff 64` plays with it and puts it back. Not yet run.
 
+## 27 Dec 2026, 23:18: a stiffer wrist motor and looking ahead, on the arm
+
+- `juggle.py stiff`: quick 3 and 5 deg tilts of flex are 85 % done after 148, 123 and 96 ms at P gain 32, 48 and 64; they swing past by 5, 9 and 10 %; at 32 they end up to 1.3 deg off, at 64 within .2 deg. No trembling. The wrist model with lag and friction divided by the stiffness fits to .24 to .34 deg. (The first try stopped itself: it took the way to level for trembling. It now goes there slowly before it looks.)
+- `air --stiff 64`, made-up ball of bounciness .66: 31 hits. At 22:57 it was 6 to 8, with a livelier ball.
+- `go --stiff 64`, real ball: 8, 6, 4, 5, 4, 8, 8, 8 hits (mean 6.4, before 4.2). Three balls ran off over the far edge.
+- Not understood: several hits with the far edge 4 deg up sent the ball away from the arm at 40 cm/s; the program expects the opposite. First guess, the paddle nods in the grip when the wrist jerks harder: refuted by the film (.24 deg per 1000 deg/s2, 1 to 99 % of the pictures within -1.7 and +.3 deg).
+- Also: the program learns a bounciness of .55 to .63 while playing, less than the .66 of a still paddle.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.
