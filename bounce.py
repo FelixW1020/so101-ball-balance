@@ -131,6 +131,7 @@ class Bouncer:
     mid, row, wide, rs, hs = 0.0, 0.0, 0.0, 0.0, 0.0      # a falling ball is a streak: so much of the way from the finder's circle to the streak's middle; ms by which each row of the picture is later than the one above; so much of the way to its half width; the ball looks so much larger, heights so much smaller than they are
     rx, ry, rz = None, None, None                            # cm2, how far a picture may be off, lengthwise, sideways, up; None: from `blur`
     qx, qzv, qz0, zoff = .5, .03, 1.5, 0.0                    # how far a hit may be off: deg of tilt, share of the speed, cm/s; cm the ball touches earlier than thought
+    work = 1.0                                                # so much of the paddle's tilt works on the ball
     slack, heed, met, wished = 0.0, 0.0, None, None           # deg by which the hand hangs too low (far edge down) when it meets the ball in the middle of a swing, and so much of what every hit shows is taken over (`felt`)
     drop, top = 20.0, 7.5                # cm: --way still: height the ball is let go at (15 to 20); first seen lower than `top`, it falls
     blind = .40                          # s: the swinging paddle knows the ball well enough to go on for a whole hop without seeing it
@@ -166,7 +167,7 @@ class Bouncer:
 
     def hit(self, s):
         x, y, z, X, Y, Z, t = s; self.met = t; lean = x[3], y[3]; end = self.past[-1][0]; hi = min(t + .015, end); lo = hi - .03; q = self.was(t); h, P, R = self.plate(q, x[0], y[0], lean)
-        w = (self.plate(self.was(hi), x[0], y[0], lean)[0] - self.plate(self.was(lo), x[0], y[0], lean)[0]) / .03; e, a = z[2], self.a; vr = max(w - z[1], 0.0); e = min(max(e - self.dull * (vr - 100), .3), .95); k = (1 + e - a) * vr; m = 1.5 * a * vr; new = []
+        w = (self.plate(self.was(hi), x[0], y[0], lean)[0] - self.plate(self.was(lo), x[0], y[0], lean)[0]) / .03; e, a = z[2], self.a; vr = max(w - z[1], 0.0); e = min(max(e - self.dull * (vr - 100), .3), .95); k = self.work * (1 + e - a) * vr; m = self.work * 1.5 * a * vr; new = []
         for v, tilt in ((x, P), (y, R)):                      # v[3] is already in the tilt
             new.append([v[0], (1 - a) * v[1] + a * v[2] + k * tilt, 1.5 * a * v[1] + (1 - 1.5 * a) * v[2] + m * tilt, v[3]])
         if X is not None:

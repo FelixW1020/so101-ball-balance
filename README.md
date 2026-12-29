@@ -7,8 +7,8 @@ The wrist camera sees the ball. No training and no GPU: a filter works out where
 
 ## Where it stands (28 Dec 2026)
 
-**Bouncing: 34 in a row on the real arm** (28 Dec, 15:14; 35 touches in the wrist camera's film). That round, eleven dropped balls: 2, 11, 34, 14, 1, 3, 1, 4, 2, 12 and 27 hits. Over all four rounds of that day 14 of 44 balls made 10 or more. The best on the evening before was 8.
-How often it gets past 10 is not known yet; one round is too few.
+**Bouncing: 34 in a row on the real arm** (28 Dec, 15:14; 35 touches in the wrist camera's film). That round, eleven dropped balls: 2, 11, 34, 14, 1, 3, 1, 4, 2, 12 and 27 hits. Not yet reliable: over all five rounds of that day 15 of 56 balls made 10 or more, in the last one (17:43) 1 of 12. Why, and what was changed since, is in the [notebook](NOTEBOOK.md); the change has not been on the arm yet. The best on the evening before was 8.
+So about one ball in four gets past 10.
 
 **Balancing**
 

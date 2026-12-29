@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 sys.dont_write_bytecode = True
 import numpy as np  # noqa: E402
 
-PLAYED = dict(servo="rhythm", trust=True, freeze=.02, quick=False, room=1.0, max_tilt=4.0, margin=.009, e0=.765, dull=.0011, grip=.61, lean_sd=.5, late=.0016, sight=__import__("juggle").SIGHT, flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), lead=.012)      # what juggle.py gives the Bouncer, too
+PLAYED = dict(servo="rhythm", trust=True, freeze=.02, quick=False, room=1.0, max_tilt=4.0, margin=.009, e0=.765, dull=.0011, grip=.37, lean_sd=.7, late=.0016, sight=__import__("juggle").SIGHT, flex=(37.0, 1.19, .25, -1.4), roll=(70.0, 1.95, .47, .4), lead=.012)      # what juggle.py gives the Bouncer, too
 
 
 def row(tops, low=2.5):

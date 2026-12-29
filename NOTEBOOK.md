@@ -503,6 +503,42 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 
 ![Balls the program did not see before: with the logo, cut off, in quick flight; the last one is still wrong](docs/whole_ball_1228.jpg)
 
+## 28 Dec 2026, 17:43: 1 of 12 reaches 10; a tilt works only half as well as thought
+
+- `go --way beat --seconds 100 --stiff 64` with the finder that also sees cut-off balls. Hits by the program: 26, 4, 2, 5, 6, 4, 3, 2, 2, 6, 5, 2. **1 of 12 reached 10** (15:14: 5 of 11). The row of 26 ended in hops of 1.7 cm and was not checked against the film. The better finder did not bring what the simulation had promised (54 to 60 %). 1 of 12 against 5 of 11 comes up by luck about 1 time in 14. All five rounds of the day: 15 of 56 balls made 10, and 34 of 56 were lost within the first 5 hits.
+- Nothing was broken: timing, light, the paddle's place, its lean and the cameras' clocks were as at 15:14, motors at 30 to 41 °C.
+
+**The room camera as a judge.** It finds the ball in about two of three pictures, mostly near the top of the flight, where the wrist camera is blind, and its flights are smooth to half a pixel. Lens and vertical come from the sheet of paper on the table, its place from the paddle's outline, and then every hit, both cameras and gravity are solved together (`runs/room_camera_study`, not in the repository).
+
+![Half a second of the long row, 15:14, as the room camera found the ball](docs/room_track_1228.jpg)
+
+- **Main finding: a sideways tilt of the paddle sends the ball only about half as far as the program reckoned** (.46 to .68 in six versions of the solution, each give or take .15; forward about the same, but give or take .5). The ball also keeps about three quarters of its sideways speed at a hit.
+- Checked without the room camera: the real rounds, seen by the wrist camera alone, lie 9 to 10 steps away from simulated ones in which the tilt works fully, and 3 to 5.5 from those in which it works by a fifth to a half. More random scatter does not explain it (9).
+- Why is open. The paddle may turn less than its motor (the outline gives a share of .5 to .7, far too unsure to say), or the rubber does it.
+- This morning's note "the ball feels only half of the tilt: came from rough fits" was wrong to drop it.
+- **Put into the simulation (`weak` in `try_bounce.py`), the settings of 17:43 make 10 in a row with 29 to 32 % of the balls, as on the arm (27 %).** Before, it said 56 %. So for once it can be tuned in.
+
+**Changed, not yet on the arm:** the program reckons with .6 of the tilt (`Bouncer.work`), answers the ball's speed more strongly (kv .28 to .45, kp .78 to 1.05), hops a little lower (7.9 to 6.7 cm) and trusts its forecast through a hit less.
+
+| pretend arm, 300 fresh balls each | 17:43 | now |
+|---|---|---|
+| tilt works by .35 to .6 | 29 % | 44 % |
+| by .2 to .6, with the arm's exact settings | 32 % | 47 % |
+| by .2 to .4 | 20 % | 30 % |
+| fully | 54 % | 58 % |
+| duller ball | 27 % | 30 % |
+| ball let go badly | 24 % | 32 % |
+
+Each difference is sure to about 3 points. All rows but the second were run with the aim and two small settings a little different from the arm's. The best settings lie on a flat top: eight other mixes came within 6 points. About 3 of 10 balls are still lost within 5 hits.
+
+**Tried and dropped:**
+- **The room camera as a second eye while playing.** With the calibration taken from the other round it knows the ball no better before a hit than the wrist camera alone (forward speed r .62 against .56, place .91 against .91). Taken out again.
+- "The hand swings 25 % wider than believed": came from dark films, in which only the tripod could be followed.
+- Placing the room camera by the ball alone: several places fit equally well. Measuring the outline's error on the paddle instead of in the picture: the fit slid into a camera lying in the paddle's own plane.
+- Rows read one after the other, late pictures: neither explains what is left over (about 9 px up and down in the wrist camera).
+- The wrist camera sits 17 cm from the paddle's middle with a longer lens, not 14 cm as believed. Near the middle the two errors cancel; 5 cm away from it the ball is .6 cm further out than thought. Corrected, the forecast got no better, so it is left as it is.
+- With the new idea of a hit the first picture after a bounce is foretold as well as before, not better (.27 cm against .26). It comes too soon after the hit to show the difference.
+
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.
 - Real pictures of a real ball on a real paddle.

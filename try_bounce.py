@@ -34,6 +34,7 @@ CASES.update({f"{n}_film": CASES[n] | dict(hand="film") for n in ("now", "now10"
 FOUND = json.loads((Path(__file__).parent / "finder.json").read_text()) if (Path(__file__).parent / "finder.json").exists() else [[0, None, None, None]]; SPEEDS = np.array([f[0] for f in FOUND]); ROWS = .057e-3
 CASES.update(seen=CASES["film"] | dict(streak=True, cam=.009, size=.06, px=2.5, kick=1.3, e=(.70, .82), e_sc=.05))      # with the camera's real flaws: what the program did not know on 28 Dec 2026
 CASES.update(sharp=CASES["seen"] | dict(streak=False, px=1.0, size=.03))      # with the shutter open for 5 ms instead of 14: no streaks
+CASES.update(weak=CASES["sharp"] | dict(works=(.35, .60), grip=(.15, .40)))      # as the room camera saw it on 28 Dec 2026 (17:43 and 15:14): a tilt sends the ball only about half as far sideways as reckoned, and the ball keeps three quarters of its sideways speed
 CASES.update(real=CASES["film"] | dict(size=.08, px=2.8, kick=2 * CASES["film"].get("kick", .4), e=(.70, .80), e_sc=.06))
 ONE = dict(e=dict(e=(.70, .90), e_sc=.03), lean=dict(lean_off=2.0), slow=dict(slow=.7), rub=dict(rub=1.4), cam=dict(cam=.015), camearly=dict(cam=-.015), size=dict(size=.03), lens=dict(lens=1.1), lost=dict(lost=.1), give=dict(give=3.0), give6=dict(give=6.0), dome=dict(dome=.17))
 CASES.update({"1" + k: NORMAL | v for k, v in ONE.items()}); CASES.update({"no_" + k: WORSE | {a: NORMAL[a] for a in v} for k, v in ONE.items() if k not in ("camearly", "give6")})
@@ -64,7 +65,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
     lean = np.array([U(7, 12), U(3.5, 6.5)]); a = U(0, 2 * np.pi); off = c["lean_off"] * (1.0 if case.startswith("worse") or case == "1lean" else U(0, 1)); guess = lean + off * np.array([math.cos(a), math.sin(a)]); joint = []
     for w, z, rub, sag, brk, top in c.get("joints", ((21.0, .62, .62, -1.1, 1.34, 215.0), (28.0, .85, .51, .8, 1.2, 120.0))):
         joint.append([w * c["slow"] * U(1 - c["model"], 1 + c["model"]), z * U(.8, 1.2), rub * c["rub"] * U(.8, 1.2), sag + U(-.3, .3), brk, top])
-    e0, grip, give = U(*c["e"]), U(*c["grip"]), U(.5, 1) * c["give"]; wn = math.sqrt(9.81 / (.10 * max(give, .15) * D)); late = .046 + c["cam"] + U(-1, 1) * c["camj"]; bias = 1 + float(g.normal(0, c["bias"])); creep = U(0, 1) * c["creep"] / 60
+    e0, grip, give = U(*c["e"]), U(*c["grip"]), U(.5, 1) * c["give"]; wn = math.sqrt(9.81 / (.10 * max(give, .15) * D)); late = .046 + c["cam"] + U(-1, 1) * c["camj"]; bias = 1 + float(g.normal(0, c["bias"])); creep = U(0, 1) * c["creep"] / 60; works = U(*c["works"]) if "works" in c else 1.0
     q = [-guess[0] + U(-1, 1), -guess[1] + U(-1, 1)]; v = [0.0, 0.0]; goals = [(0.0, *q)]; u = list(q); way, wayv = list(q), [0.0, 0.0]; J = WM.Wrist(*q, home=[U(*h) for h in WM.HOMES], cap=c.get("cap", WM.CAP)).joints if c.get("wrist") else None; H = WM.Hand(q[0], (WM.SWAY[0] * U(.93, 1.07), U(.06, .15), c["sway"] + U(-.1, .1))) if c.get("sway") else drawn_hand(q[0], g, c["hand"], c.get("times", {})) if c.get("hand") else None; sens = list(q); dyn = dynv = 0.0; b = Bouncer(pad, guess, **kw)
     r, a = (abs(c["off"]) if c["off"] < 0 else c["off"] * math.sqrt(U(0, 1))), U(0, 2 * np.pi); X = np.array([r * math.cos(a), r * math.sin(a), U(*c["drop"])]); V = np.zeros(3); s = np.zeros(2); hand = U(1.0, 1.4); free = False; f0 = -lean[0]
     dull = U(*c["dull"]) if isinstance(c.get("dull"), tuple) else c.get("dull", .0002); every = c.get("tick", 10)
@@ -124,7 +125,7 @@ def one(seed, case, secs=15.0, trace=None, drops=1, beat=None, **kw):
             X += V * dt; V[2] -= G * dt; h = zp(X[0], X[1])
             if X[2] < h:
                 lasthit = t; hits += 1; w = w0 - 8 * D * dynv - X[0] * D * (v[0] + dynv) - X[1] * D * v[1]; vr = w - V[2]; e = min(max(e0 - dull * (vr - 100) + float(g.normal(0, c["e_sc"])), .3), .95)
-                th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3; V[0] += c.get("shove", 0.0)
+                th = np.array([q[0] + lean[0] + 2 * c["dome"] * X[0] * 0 + c["dome"] * X[0] + creep * t + dyn, q[1] + lean[1] + c["dome"] * X[1]]) * D * works + g.normal(0, c["kick"], 2) * D; vt = V[:2] + vr * th; V[:2], s = (1 - grip) * vt + grip * s + e * vr * th, s + 1.5 * grip * (vt - s); V[2] = w + e * vr; X[2] = h + 1e-3; V[0] += c.get("shove", 0.0)
                 tops.append(V[2] ** 2 / 2 / G); near.append((t, X[0], X[1])); hitw.append((w0, *(th / D)))
                 if b.next and trace is None and hits > 2:
                     wrong.append((b.ends - t if b.plan else 0))
