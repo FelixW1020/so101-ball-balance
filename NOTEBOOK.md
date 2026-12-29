@@ -518,7 +518,7 @@ Then `go --way beat --stiff 64`, 60 s, Felix dropped six balls, room lit, wrist 
 - This morning's note "the ball feels only half of the tilt: came from rough fits" was wrong to drop it.
 - **Put into the simulation (`weak` in `try_bounce.py`), the settings of 17:43 make 10 in a row with 29 to 32 % of the balls, as on the arm (27 %).** Before, it said 56 %. So for once it can be tuned in.
 
-**Changed, not yet on the arm:** the program reckons with .6 of the tilt (`Bouncer.work`), answers the ball's speed more strongly (kv .28 to .45, kp .78 to 1.05), hops a little lower (7.9 to 6.7 cm) and trusts its forecast through a hit less.
+**Changed (on the arm at 20:04, see below):** the program reckons with .6 of the tilt (`Bouncer.work`), answers the ball's speed more strongly (kv .28 to .45, kp .78 to 1.05), hops a little lower (7.9 to 6.7 cm) and trusts its forecast through a hit less.
 
 | pretend arm, 300 fresh balls each | 17:43 | now |
 |---|---|---|
@@ -538,6 +538,33 @@ Each difference is sure to about 3 points. All rows but the second were run with
 - Rows read one after the other, late pictures: neither explains what is left over (about 9 px up and down in the wrist camera).
 - The wrist camera sits 17 cm from the paddle's middle with a longer lens, not 14 cm as believed. Near the middle the two errors cancel; 5 cm away from it the ball is .6 cm further out than thought. Corrected, the forecast got no better, so it is left as it is.
 - With the new idea of a hit the first picture after a bounce is foretold as well as before, not better (.27 cm against .26). It comes too soon after the hit to show the difference.
+
+## 28 Dec 2026, 20:04: 212 in a row
+
+- `go --way beat --seconds 100 --stiff 64` with the changes of the entry above. Hits by the program: **212**, 21, 7, 4, 18, 2. 3 of 6 balls made 10. The long row lasted 45.8 s, 4.6 hits a second, hops of 5 to 6 cm.
+- **Counted three more times, because 212 was hard to believe.** The phone's sound: 212 knocks around 1000 Hz, every one within 30 ms of a hit the program counted, longest gap 273 ms. The room film alone: 207 to 211 ups and downs, depending on how clear a dip has to be. In the pictures the ball's shadow is away from the ball all the time. The tripod's microphone was no use this time (38 of 212 matched, the ticks played over the knocks). Balls 2 and 5: 18 and 16 in the film, 21 and 18 by the program.
+
+![Eight pictures in a row from the long row, a quarter of a second](docs/row_212_1228.jpg)
+
+**Which change did it?** Every change undone alone, and every one alone on the settings of 17:43. Simulated arm with a tilt that works by .2 to .6, 320 balls each, 12 s, give or take 3:
+
+| | undone alone | alone on 17:43 |
+|---|---|---|
+| (all new 49 %, all as at 17:43 37 %) | | |
+| program reckons with .6 of the tilt | **34 %** | 38 % |
+| stronger answer to place and speed | 43 % | 33 % |
+| hops 6.7 instead of 7.9 cm | 43 % | 40 % |
+| grip .37 | 48 % | 33 % |
+| less trust in the forecast through a hit | 51 % | 34 % |
+| hanging hand learned faster | 46 % | 33 % |
+| less sure of the lean at the start | 46 % | 32 % |
+| slower learning of a constant push | 48 % | 32 % |
+
+The tilt share matters most, and the stronger steering only pays together with it.
+
+**How the balls ended.** Five of six left along the handle: balls 1, 3 and 6 over the far edge, 2 and 5 towards the arm. Ball 4 never got going (hops of 1 to 2 cm). None left sideways.
+
+**How high the balls were let go**, from the program's first sight of them, all rounds of the day with a log, 35 balls: up to 11 cm 10 of 24 made 10, from higher 1 of 11. The drops of this round were at 8 to 13 cm, the long row began at 8. New picture for the table: `docs/let_go_low_1228.png`, 5 to 8 cm.
 
 ## Not yet verified
 - Everything on the real arm: delay, friction of the wrist roll, whether the jaws hold a paddle, heat, the sign of the roll.

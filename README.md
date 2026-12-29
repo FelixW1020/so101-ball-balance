@@ -1,73 +1,162 @@
-# SO-101 balances and bounces a ping-pong ball on a paddle
+# SO-101 bounces a ping-pong ball
 
-![A finger flicks the ball; the arm brings it back](docs/flick.gif)
+![The arm bounces an orange ball on a red paddle](docs/bounce.gif)
 
-The follower arm of an [SO-101](https://github.com/TheRobotStudio/SO-ARM100) holds a paddle by its handle and tilts it with two wrist joints so that a ball stays on it.
-The wrist camera sees the ball. No training and no GPU: a filter works out where the ball is and how the paddle leans, a spring and a damper decide the tilt, 100 times a second.
+An [SO-101](https://github.com/TheRobotStudio/SO-ARM100) robot arm bounced a ping-pong ball on a paddle 212 times in a row. It also balances a ball and rolls it along figures.
 
-## Where it stands (28 Dec 2026)
+It uses a camera on its wrist, two wrist motors and a program in Python and C. There is no trained model and no GPU.
 
-**Bouncing: 34 in a row on the real arm** (28 Dec, 15:14; 35 touches in the wrist camera's film). That round, eleven dropped balls: 2, 11, 34, 14, 1, 3, 1, 4, 2, 12 and 27 hits. Not yet reliable: over all five rounds of that day 15 of 56 balls made 10 or more, in the last one (17:43) 1 of 12. Why, and what was changed since, is in the [notebook](NOTEBOOK.md); the change has not been on the arm yet. The best on the evening before was 8.
-So about one ball in four gets past 10.
+## Results
+
+### Bouncing
+
+| Round | Balls dropped | Made 10 in a row | Longest row |
+|---|---|---|---|
+| 27 Dec 2026, late evening, 3 rounds | 21 | 0 | 8 |
+| 28 Dec, 12:03 | 6 | 4 | 24 |
+| 13:37 | 14 | 3 | 27 |
+| 14:46 | 13 | 2 | 30 |
+| 15:14 | 11 | 5 | 34 |
+| 17:43 | 12 | 1 | 26 |
+| 20:04 | 6 | 3 | **212** |
+
+The program counts the hits. For the record, the phone that filmed it recorded 212 knocks, and each one matches a counted hit to within 30 ms. The row lasted 46 seconds.
+
+It is not reliable yet. Over the six rounds on 28 December, 18 of 62 balls made 10 in a row. In the record round the other five balls made 21, 7, 4, 18 and 2.
+
+### Balancing and rolling
+
+![A finger flicks the ball and the arm brings it back](docs/flick.gif)
+
+The arm kept one ball on the paddle for 72 seconds, including a flick with a finger. The first tries that evening lasted 0.6 seconds at most. While rolling a ball in circles and figures of eight, it kept the ball up for 58 seconds, 1 to 3 cm off the line.
+
+The goal set before the first try is still open: 60 seconds without a drop in 3 of 5 tries.
+
+## How it works
+
+1. **See.** The wrist camera takes 30 pictures a second. The ball's position in the picture gives its direction, and its size gives its distance. The shutter is open for only 4 ms, so a falling ball doesn't blur into a streak.
+2. **Predict.** A filter tracks the ball's position, speed and spin and works out where and when it will land. Pictures arrive about 50 ms late, and the filter allows for that.
+3. **Swing.** There is some play behind the wrist motor that no sensor reports, so a stroke from standstill comes too late. The paddle never stops swinging, and each hit is timed to the swing.
+4. **Steer.** At each hit the paddle tilts by a few degrees to send the ball back to the middle. The next three hits are planned again 100 times a second.
+
+Balancing uses the same camera and filter, with a spring and a damper that decide the tilt.
+
+## What made the difference
+
+At 17:43 only 1 of 12 balls made 10 in a row. At 20:04 one made 212. To see which change mattered, each one was undone separately in simulation, with 320 balls per row:
+
+| Version | Balls that made 10 in a row |
+|---|---|
+| 20:04 | 49 % |
+| 20:04 without the tilt correction | 34 % |
+| 20:04 with the old, gentler steering | 43 % |
+| 20:04 with the old, higher bounces | 43 % |
+| 17:43 | 37 % |
+
+Each figure is good to about 3 points.
+
+**The tilt correction** came from a second camera in the room. Tilting the paddle sends the ball only about half as far as the program assumed. With the correction, the program predicts the ball's sideways position after a hit to about 0.4 cm. Without it, the error is about 0.7 cm. Why the tilt works only half is still unknown.
+
+**Stronger steering** helps only together with that correction.
+
+**Letting go low** helps too. The camera could measure the height of 35 drops. Of the balls let go 11 cm or less above the paddle, 10 of 24 made 10 in a row. From higher up it was 1 of 11.
+
+Three earlier mistakes cost the most time:
+
+- The camera's lens value was 1.5 times too long, so the arm pushed too hard forward and back. The ball's own motion gave it away.
+- A ball still held above the paddle was mistaken for one rolling on it.
+- The simulated arm didn't overshoot like the real one, so tests passed while the real arm threw the ball.
+
+[`NOTEBOOK.md`](NOTEBOOK.md) has every attempt, including the ones that failed.
+
+## Try it without an arm
+
+The simulators and self-tests need Python 3.12, NumPy, SciPy, OpenCV and a C compiler (`clang`).
+
+```
+python try_rhythm.py beat 100 case=weak    # bounces 100 simulated balls, with the weak tilt measured on the real arm
+python juggle.py test                      # the bouncing program on a simulated arm
+python sim.py test                         # balancing on 400 simulated arms
+python see.py test                         # the ball finder on drawn pictures
+```
+
+## Run it on an arm
+
+This code was written for one arm on one table. To use it on yours, expect to measure your own camera, paddle and joints.
+
+You need:
+
+- an SO-101 follower arm with a wrist camera, and LeRobot with the arm calibrated
+- a paddle, red side up, with its handle taped firmly into the gripper
+- an orange ball, because a white one looks like glare on the table
+- an Orbbec Astra Pro depth camera on a tripod, which measures how the paddle leans and records the sound
+- a Mac, because the ticks and the sound recording use macOS
+- a replacement for `so101_core`, which connects to the motors and folds the arm. It is not in this repository, and `rig.py` imports it
+
+**Keep the table clear** for 45 cm in front of the arm and under the paddle. Keep your hands away when the arm unfolds. Every command that moves the arm needs `--i-may-move-the-arm`.
+
+`config.sh` sets `$PY` (Python) and `$FOLLOWER_PORT` (the arm's USB port).
+
+```
+source ~/so101/config.sh
+
+# put the paddle in
+$PY rig.py present --i-may-move-the-arm --jaws-are-empty    # unfolds and opens the jaws
+$PY rig.py grip --i-may-move-the-arm                        # closes on the handle, then tape it
+
+# balance
+$PY feel.py --i-may-move-the-arm --minutes 2                # says when to put the ball on
+$PY feel.py --i-may-move-the-arm --show                     # also rolls it along figures
+
+# bounce
+$PY juggle.py air --way beat --seconds 25 --stiff 64 --i-may-move-the-arm    # without a ball first
+$PY juggle.py expose --i-may-move-the-arm                                    # hold the ball still for 15 s, sets the shutter
+$PY juggle.py go --way beat --stiff 64 --i-may-move-the-arm                  # with a ball
+
+# afterwards
+$PY rig.py status                                           # joint angles and temperatures
+$PY rig.py rest --i-may-move-the-arm                        # folds the arm, the paddle stays in
+$PY rig.py release --i-may-move-the-arm                     # opens the jaws, so hold the paddle first
+```
+
+`--stiff 64` makes the wrist motor twice as stiff during the round and sets it back to 32 afterwards.
+
+Press Ctrl-C at any time and the arm holds where it is. It also stops when a motor gets too hot, the wrist doesn't follow or something pushes the arm. Fold the arm between rounds, because holding the paddle heats the elbow motor and nothing watches it once a command has ended.
+
+![How to let go of the ball for bouncing](docs/let_go_low_1228.png)
+
+## Files
+
+**Bouncing**
+
+- `juggle.py`: runs it on the arm, step by step
+- `bounce.py`: tracks the ball and decides each hit, on the real arm and in simulation
+- `rhythm.py`, `rhythm.c`: plan the next three hits with the swing. `rhythm.json` has the settings
+- `beat.py`: the ticks that say when to let go
+- `hand.py`, `sway.py`: read from the wrist camera's film how the paddle really moved
+- `exposure.py`, `exposure.c`: set the camera's shutter over USB
+- `drops.py`, `surface.py`: measure how bouncy the paddle or another surface is, by sound
+- `wrist_model.py`, `swing.py`: how the wrist motors follow their commands
 
 **Balancing**
 
-| Round, same evening | Longest time on the paddle |
-|---|---|
-| 18:28 first try by feel, about 35 balls | 0.6 s |
-| 18:57 the wrist threw the ball | about 0.5 s (median) |
-| 19:25 small, calm tilts | 8.2 s |
-| 20:03 right lens number for the camera | **72 s with one ball**, a flick with a finger included (38 s untouched before it, 33 s after) |
+- `feel.py`: balances the ball. `shape.json` has the paddle's size and the lens
+- `show.py`: the figures it rolls
+- `control.py`: turns the ball's position into a tilt
+- `balance.py`: an older, step-by-step version, and the loop with the safety stops
 
-- **The pass mark is still open:** 60 s without a drop in 3 of 5 tries, set before the first try.
-- **In progress:** rolling the ball along figures (`feel.py --show`: circle, eight, four corners). First round on the real arm: up to 58 s with one ball, circles and eights recognisable but rough, 1 to 3 cm off.
-- **What made the bouncing work:** the hand hangs on a hidden play behind the wrist that no encoder sees, so a stroke from rest is always late. Now the paddle keeps swinging in that play's own rhythm, 3.9 times a second, and the ball lands in step with it. The hand's movement is read from the wrist camera's film.
+**Seeing and moving**
 
-What went wrong on the way, and how it was found: [`NOTEBOOK.md`](NOTEBOOK.md). The three that mattered most:
-1. The camera's lens number was 1.5 times too long, so the arm pushed too hard forward and back. Found from the ball's own motion, confirmed with a second camera.
-2. A ball still in the hand, above the paddle, was taken for one rolling on it.
-3. The pretend arm did not overshoot like the real one, so the tests passed while the real arm threw the ball.
+- `see.py`: finds the ball and turns pixels into centimetres on the paddle
+- `depth.py`: reads the Orbbec depth camera on a Mac
+- `rig.py`, `kin.py`: slow moves, gripping and arm geometry
 
-## At the table
-You need a paddle, an **orange** ball (a white one looks like the glare on this table) and something to brace the handle with. **Red side up.**
+**Simulation and tests**
 
-1. Table clear: nothing within 45 cm in front of the arm's base or under the paddle, no other program using the arm. No bright lamp on the paddle: it burns the red out.
-2. `source ~/so101/config.sh`, then in this folder:
+- `sim.py`: simulated arms for balancing. `gains.json` has the result
+- `try_bounce.py`, `try_rhythm.py`, `tune_rhythm.py`, `tune_rhythm.c`: simulated bouncing, and the search for settings
+- `check.py`: runs everything without the arm, including faults it must catch
 
-```
-$PY rig.py present --i-may-move-the-arm --jaws-are-empty     # goes to the balancing pose and opens the jaws
-$PY rig.py grip --i-may-move-the-arm            # with the handle held in place: closes on it. Then brace it
-$PY feel.py --i-may-move-the-arm --minutes 2    # unfolds, looks at the empty paddle, says when to put the ball on, balances
-$PY feel.py --i-may-move-the-arm --show         # in progress: rolls the ball along figures once it has lain steady for 6 s
-$PY juggle.py air --way beat --seconds 25 --stiff 64 --i-may-move-the-arm    # bouncing, first without a ball: does the hand move as believed? Reads it from the film
-$PY juggle.py expose --i-may-move-the-arm     # hold the ball still above the paddle for 15 s: how short may the camera's shutter be? `go` uses what it chose
-$PY juggle.py go --way beat --stiff 64 --i-may-move-the-arm     # then with it: wait for the bell, let go 9 cm up on a high tick
-$PY rig.py status                               # joints and temperatures
-$PY rig.py rest --i-may-move-the-arm            # folds the arm, paddle stays in the jaws
-$PY rig.py release --i-may-move-the-arm         # hold the paddle first!
-```
+`arm.json`, `paddle.json`, `finder.json`, `exposure.json` and `hand.json` hold values measured on this arm.
 
-`feel.py` needs no calibration run: the paddle's red outline says where it lies in the jaws, the depth camera on the tripod how it leans, and it goes on learning the lean from every roll.
-Lower the ball onto the middle, let it rest a moment, let go. Ctrl-C at any time: the paddle goes level and the arm holds.
-Fold the arm between rounds: holding the paddle heats the elbow, and nothing watches it after a command has ended.
-
-![How to let go of the ball for bouncing](docs/let_go_1228.png)
-
-## Files
-- `control.py`: where the ball is now (camera late by a known time, joint readings since then), and which tilt to ask for
-- `sim.py`: pretend arms to tune and test that; `gains.json` holds the result
-- `see.py`: finds the ball, turns pixels into cm on the paddle, calibrates from the rolled ball
-- `rig.py`, `kin.py`: slow moves, gripping, arm geometry (from the Geometry Dash project)
-- `feel.py`: the balancing program; `shape.json` holds the paddle's size and the lens
-- `show.py`: the figures
-- `depth.py`: reads the Orbbec Astra depth camera on a Mac and measures how the paddle leans
-- `balance.py`: the pretend arm, and the older, step by step way (`measure`, `calibrate`, `tilt`, `go`)
-- `juggle.py`: bouncing on the real arm, step by step: strokes without a ball, a made-up ball, tilt only, one stroke, until it falls. `--way beat`, `still` or `swing`: the three ways of `rhythm.py` to begin
-- `rhythm.py`, `rhythm.c`: the paddle keeps swinging and the ball lands in step with it. Every tick the next three hits are planned together, with the motor's own path and the hidden play behind the wrist in the plan. About 8 of 10 balls make 10 in a row in simulation; on the arm 3 to 4 of the first 6
-- `beat.py`: ticks that say when to let go of the ball. `hand.py`: reads from the wrist camera's film whether the hand moves as believed
-- `try_rhythm.py`, `try_bounce.py`: how many of a few hundred balls make 10 in a row on the pretend arm, with one thing worse than expected at a time; finds the settings (`rhythm.json`)
-- `drops.py`: first step towards bouncing: drop the ball on the still paddle, measures how bouncy it is (sound) and how well the camera follows it
-- `exposure.py`: sets the wrist camera's shutter over USB, so that a falling ball is a ball and not a streak
-- `bounce.py`: decides the strokes for bouncing (one class, for the real arm and the pretend one). `try_phases.py`, `ahead.py`: earlier tries
-- `bounce_sim.py`: a study of bouncing the ball, simulation only
-- `check.py`: the whole chain without the arm, and faults that must be caught
+**Earlier tries, kept for the notebook:** `ahead.py`, `ahead.c`, `bounce_sim.py`, `try_phases.py`, `lift.py`
