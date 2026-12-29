@@ -12,7 +12,7 @@ It uses a camera on its wrist, two wrist motors and a program in Python and C. T
 
 | Round | Balls dropped | Made 10 in a row | Longest row |
 |---|---|---|---|
-| 27 Dec 2026, late evening, 3 rounds | 21 | 0 | 8 |
+| Night of 27 Dec 2026, 3 rounds | 21 | 0 | 8 |
 | 28 Dec, 12:03 | 6 | 4 | 24 |
 | 13:37 | 14 | 3 | 27 |
 | 14:46 | 13 | 2 | 30 |
@@ -22,7 +22,7 @@ It uses a camera on its wrist, two wrist motors and a program in Python and C. T
 
 The program counts the hits. For the record, the phone that filmed it recorded 212 knocks, and each one matches a counted hit to within 30 ms. The row lasted 46 seconds.
 
-It is not reliable yet. Over the six rounds on 28 December, 18 of 62 balls made 10 in a row. In the record round the other five balls made 21, 7, 4, 18 and 2.
+It is not reliable yet. Over the six rounds from 12:03 to 20:04, 18 of 62 balls made 10 in a row. In the record round the other five balls made 21, 7, 4, 18 and 2.
 
 ### Balancing and rolling
 
